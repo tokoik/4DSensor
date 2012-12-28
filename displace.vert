@@ -38,9 +38,6 @@ out vec4 iamb;      // 環境光の反射光
 out vec4 idiff;     // 拡散反射光
 out vec4 ispec;     // 鏡面反射光
 
-// transform feedback
-out vec4 p1;        // 現在の頂点位置を保存するフィードバックバッファ
-
 void main(void)
 {
   // テクスチャ座標
@@ -68,7 +65,4 @@ void main(void)
   
   // 頂点位置の算出
   gl_Position = mc * q;
-
-  // 現在のスクリーン上の頂点位置を保存する
-  p1 = gl_Position;
 }
