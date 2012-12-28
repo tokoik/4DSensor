@@ -61,8 +61,7 @@ namespace gg
 
     // コンストラクタ
     GgSimpleShader(void) {}
-    GgSimpleShader(const char *vert, const char *frag = 0,
-      const char *geom = 0, GLenum input = GL_TRIANGLES, GLenum output = GL_TRIANGLE_STRIP, GLint vertices = 0,
+    GgSimpleShader(const char *vert, const char *frag = 0, const char *geom = 0,
       GLint nvarying = 0, const char **varyings = 0);
     GgSimpleShader(const GgSimpleShader &o)
       : GgPointShader(o), l(o.l), k(o.k), m(o.m), loc(o.loc) {}

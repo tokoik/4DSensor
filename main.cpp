@@ -1,7 +1,4 @@
 #include <iostream>
-#include <cmath>
-#include <cstdlib>
-#include <cstring>
 
 #include "gg.h"
 using namespace gg;
@@ -21,12 +18,8 @@ static GgMatrix mt;   // 平行移動
 /*
 ** シェーダ
 */
-#include "GgPass1Shader.h"
-#include "GgPass2Shader.h"
-#include "GgPass3Shader.h"
-static GgPass1Shader *pass1 = 0;
-static GgPass2Shader *pass2 = 0;
-static GgPass3Shader *pass3 = 0;
+#include "GgSimpleShader.h"
+static GgSimpleShader *simple = 0;
 
 /*
 ** OBJ ファイル
@@ -34,210 +27,40 @@ static GgPass3Shader *pass3 = 0;
 static GgTriangles *model = 0;
 
 /*
-** 画面いっぱいの矩形
+** 後処理
 */
-static GgTriangles *rect = 0;
-
-/*
-** テクスチャ
-*/
-static GgTexture *texture0 = 0;
-static GgTexture *texture1 = 0;
-
-/*
-** フレームバッファオブジェクト
-*/
-#define FBOWIDTH 1024
-#define FBOHEIGHT 1024
-static GLuint fb[2];
-
-/*
-** ビューポート
-*/
-static int vp[4];
-
-static void resize(int w, int h)
-{
-  // ウィンドウ全体に表示
-  glViewport(vp[0] = 0, vp[1] = 0, vp[2] = w, vp[3] = h);
-  
-  // 投影変換行列
-  mp.loadPerspective(0.6f, (GLfloat)w / (GLfloat)h, 1.0f, 10.0f);
-
-  // トラックボールする範囲
-  tb.region(w, h);
-  
-  // Pass 3 シェーダの乱数テーブルの作成
-  pass3->size(1.0f / (GLfloat)w, 1.0f / (GLfloat)h);
-}
-
-static void idle(void)
-{
-  // 画面の描き替え
-  glutPostRedisplay();
-}
-
-static void pick(GLfloat *pw, GLint x, GLint y, GLfloat z, const GgMatrix &mc)
-{
-  // クリッピング空間中の座標値
-  GLfloat pc[] =
-  {
-    (GLfloat)x * 2.0f / (GLfloat)FBOWIDTH -  1.0f,
-    (GLfloat)y * 2.0f / (GLfloat)FBOHEIGHT - 1.0f,
-    z * 2.0f - 1.0f,
-    1.0f,
-  };
-
-  // ワールド空間中の座標値
-  mc.projection(pw, pc);
-}
-
-static GLfloat p0[4], z0;
-static GgMatrix mt0, imc;
-
-// 押されているボタン
-static int press = -1;
-
-static void mouse(int button, int state, int x, int y)
-{
-  press = button;
-  
-  if (state == GLUT_DOWN)
-  {
-    // ビューポート上のクリック位置に直す
-    GLint x0 = x - vp[0];
-    GLint y0 = vp[3] - vp[1] - y;
-
-    // フレームバッファオブジェクト上のクリック位置に直す
-    x0 = (GLint)((GLfloat)x0 * (GLfloat)FBOWIDTH / (GLfloat)vp[2] + 0.5f);
-    y0 = (GLint)((GLfloat)y0 * (GLfloat)FBOHEIGHT / (GLfloat)vp[3] + 0.5f);
-
-    // クリックしたところの深度値を読む
-    glBindFramebuffer(GL_FRAMEBUFFER, fb[0]);
-    glReadPixels(x0, y0, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &z0);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-    // 背景でないとき
-    if (z0 < 1.0f)
-    {
-      switch (press)
-      {
-      case GLUT_LEFT_BUTTON:
-        // 平行移動開始
-        imc.loadInvert(mp * mv);
-        pick(p0, x0, y0, z0, imc);
-        mt0 = mt;
-        break;
-      case GLUT_RIGHT_BUTTON:
-        // トラックボール開始
-        tb.start(x, y);
-        break;
-      default:
-        break;
-      }
-      
-      // アニメーション開始
-      glutIdleFunc(idle);
-    }
-    else
-    {
-      // クリックしなかったことにする
-      press = -1;
-    }
-  }
-  else
-  {
-    switch (press)
-    {
-    case GLUT_LEFT_BUTTON:
-      // 平行移動終了
-      break;
-    case GLUT_RIGHT_BUTTON:
-      // トラックボール終了
-      tb.stop(x, y);
-      break;
-    default:
-      break;
-    }
-    
-    // アニメーション停止
-    glutIdleFunc(0);
-  }
-}
-
-static void motion(int x, int y)
-{
-  GgMatrix mt1;
-  GLfloat p1[4];
-  GLint x0, y0;
-
-  switch (press)
-  {
-  case GLUT_LEFT_BUTTON:
-    // ビューポート上のクリック位置に直す
-    x0 = x - vp[0];
-    y0 = vp[3] - vp[1] - y;
-
-    // フレームバッファオブジェクト上のクリック位置に直す
-    x0 = (GLint)((GLfloat)x0 * (GLfloat)FBOWIDTH / (GLfloat)vp[2] + 0.5f);
-    y0 = (GLint)((GLfloat)y0 * (GLfloat)FBOHEIGHT / (GLfloat)vp[3] + 0.5f);
-
-    // クリック位置の奥行きを平行移動
-    pick(p1, x0, y0, z0, imc);
-    mt1.loadTranslate(p1[0] / p1[3] - p0[0] / p0[3], p1[1] / p1[3] - p0[1] / p0[3], 0.0f);
-    mt = mt0 * mt1;
-    break;
-  case GLUT_RIGHT_BUTTON:
-    // トラックボール回転
-    tb.motion(x, y);
-    break;
-  default:
-    break;
-  }
-}
-
 static void leave(void)
 {
   delete model->getShader();
   delete model;
 }
 
+/*
+** 前処理
+*/
 static void init(void)
 {
   // ゲームグラフィックス特論の都合にもとづく初期化
   ggInit();
   
   // Pass 1 シェーダプログラムの読み込み
-  pass1 = new GgPass1Shader("pass1.vert", "pass1.frag");
+  simple = new GgSimpleShader("simple.vert", "simple.frag");
 
   // 光源
-  pass1->setLightPosition(3.0f, 4.0f, 5.0f);
-  pass1->setLightAmbient(0.2f, 0.2f, 0.2f);
-  pass1->setLightDiffuse(1.0f, 1.0f, 1.0f);
-  pass1->setLightSpecular(1.0f, 1.0f, 1.0f);
+  simple->setLightPosition(3.0f, 4.0f, 5.0f);
+  simple->setLightAmbient(0.2f, 0.2f, 0.2f);
+  simple->setLightDiffuse(1.0f, 1.0f, 1.0f);
+  simple->setLightSpecular(1.0f, 1.0f, 1.0f);
 
   // 材質
-  pass1->setMaterialAmbient(0.8f, 0.6f, 0.6f);
-  pass1->setMaterialDiffuse(0.8f, 0.6f, 0.6f);
-  pass1->setMaterialSpecular(0.2f, 0.2f, 0.2f);
-  pass1->setMaterialShininess(50.0f);
+  simple->setMaterialAmbient(0.8f, 0.6f, 0.6f);
+  simple->setMaterialDiffuse(0.8f, 0.6f, 0.6f);
+  simple->setMaterialSpecular(0.2f, 0.2f, 0.2f);
+  simple->setMaterialShininess(50.0f);
   
   // OBJ ファイルの読み込み
   model = ggObjArray("model.dat");
-  model->attachShader(pass1);
-  
-  // transform feedback buffer を確保して初期値を設定する
-  pass1->createBuffer(model->pnum());
-    
-  // Pass 2 シェーダプログラムの読み込み
-  pass2 = new GgPass2Shader("pass2.vert", "pass2.frag", "pass2.geom", GL_TRIANGLES, GL_TRIANGLE_STRIP, 80);
-
-  // Pass 3 シェーダプログラムの読み込み
-  pass3 = new GgPass3Shader("pass3.vert", "pass3.frag");
-
-  // 画面いっぱいのポリゴンの生成
-  rect = ggRectangle(2.0f, 2.0f);
-  rect->attachShader(pass3);
+  model->attachShader(simple);
   
   // 視野変換行列
   mv.loadLookat(0.0f, 0.0f, 3.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
@@ -245,36 +68,32 @@ static void init(void)
   // 平行移動
   mt.loadIdentity();
   
-  // テクスチャ
-  texture0 = new GgTexture(0, FBOWIDTH, FBOHEIGHT, GL_RGBA);
-  texture1 = new GgTexture(0, FBOWIDTH, FBOHEIGHT, GL_RGBA32F);
-
-  // レンダーバッファ
-  GLuint rb[2];
-  glGenRenderbuffers(2, rb);
-  glBindRenderbuffer(GL_RENDERBUFFER, rb[0]);
-  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT, FBOWIDTH, FBOHEIGHT);
-  glBindRenderbuffer(GL_RENDERBUFFER, rb[1]);
-  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT, FBOWIDTH, FBOHEIGHT);
-  glBindRenderbuffer(GL_RENDERBUFFER, 0);
-
-  // フレームバッファオブジェクト
-  glGenFramebuffers(2, fb);
-  glBindFramebuffer(GL_FRAMEBUFFER, fb[0]);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture0->get(), 0);
-  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[0]);
-  glBindFramebuffer(GL_FRAMEBUFFER, fb[1]);
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture1->get(), 0);
-  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb[1]);
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
   // 初期設定
   glEnable(GL_CULL_FACE);
+  glEnable(GL_DEPTH_TEST);
   
   // 後始末
   atexit(leave);
 }
 
+/*
+** ウィンドウのリサイズ
+*/
+static void GLFWCALL resize(int w, int h)
+{
+  // ウィンドウ全体に表示
+  glViewport(0, 0, w, h);
+  
+  // 投影変換行列
+  mp.loadPerspective(0.6f, (GLfloat)w / (GLfloat)h, 1.0f, 10.0f);
+
+  // トラックボールする範囲
+  tb.region(w, h);
+}
+
+/*
+** メインプログラム
+*/
 int main(int argc, const char * argv[])
 {
   // GLFW を初期化する
@@ -285,7 +104,7 @@ int main(int argc, const char * argv[])
     exit(EXIT_FAILURE);
   }
 
-  // OpenGL Version 3.1 を選択する
+  // OpenGL Version 3.1 を指定する
   glfwOpenWindowHint(GLFW_OPENGL_VERSION_MAJOR, 3);
   glfwOpenWindowHint(GLFW_OPENGL_VERSION_MINOR, 1);
 
@@ -303,84 +122,79 @@ int main(int argc, const char * argv[])
   // 開いたウィンドウに対する設定
   glfwSwapInterval(1);
   glfwSetWindowTitle("4D Sensor Sample");
+  glfwSetWindowSizeCallback(resize);
 
   // OpenGL の初期設定
   init();
 
+  // マウスボタンの状態
+  bool mouse_r = false;
+
+  // マウス位置の初期値
+  GLfloat x = 0.0f, y = 0.0f;
+  int x0, y0;
+  glfwGetMousePos(&x0, &y0);
+
+  // マウスホイールの状態
+  glfwSetMouseWheel(0);
+
   // 図形を表示する
   while (glfwGetWindowParam(GLFW_OPENED) && !glfwGetKey(GLFW_KEY_ESC))
   {
-    // マウス操作
+    // マウスの現在位置
+    int x1, y1, w, h;
+    glfwGetMousePos(&x1, &y1);
+    glfwGetWindowSize(&w, &h);
+    GLfloat z = (GLfloat)glfwGetMouseWheel() * 0.1f;
+
+    // 左マウスボタン操作
     if (glfwGetMouseButton(GLFW_MOUSE_BUTTON_LEFT))
     {
-      // マウスの位置を取得する
-      int x, y;
-      glfwGetMousePos(&x, &y);
-
-      // ビューポート上のクリック位置に直す
-      GLint x0 = x - vp[0];
-      GLint y0 = vp[3] - vp[1] - y;
-
-      // フレームバッファオブジェクト上のクリック位置に直す
-      x0 = (GLint)((GLfloat)x0 * (GLfloat)FBOWIDTH / (GLfloat)vp[2] + 0.5f);
-      y0 = (GLint)((GLfloat)y0 * (GLfloat)FBOHEIGHT / (GLfloat)vp[3] + 0.5f);
-
-      GgMatrix mt1;
-      GLfloat p1[4];
-
-      // クリック位置の奥行きを平行移動
-      pick(p1, x0, y0, z0, imc);
-      mt1.loadTranslate(p1[0] / p1[3] - p0[0] / p0[3], p1[1] / p1[3] - p0[1] / p0[3], 0.0f);
-      mt = mt0 * mt1;
+      x += 2.0f * (GLfloat)(x1 - x0) / (GLfloat)w;
+      y -= 2.0f * (GLfloat)(y1 - y0) / (GLfloat)h;
     }
-    // ビューポートの設定
-    glViewport(0, 0, FBOWIDTH, FBOHEIGHT);
+    x0 = x1;
+    y0 = y1;
+    mt.loadTranslate(x, y, z);
 
-    // フレームバッファオブジェクト指定
-    glBindFramebuffer(GL_FRAMEBUFFER, fb[0]);
+    // 右マウスボタン操作
+    if (glfwGetMouseButton(GLFW_MOUSE_BUTTON_RIGHT))
+    {
+      if (mouse_r)
+      {
+        // 右ボタンドラッグ
+        tb.motion(x1, y1);
+      }
+      else
+      {
+        // 右ボタン押下
+        tb.start(x1, y1);
+        mouse_r = true;
+      }
+    }
+    else
+    {
+      if (mouse_r)
+      {
+        // 右ボタン解放
+        tb.stop(x1, y1);
+        mouse_r = false;
+      }
+    }
 
     // 画面クリア
     glClearColor(0.1f, 0.3f, 0.5f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     // カラーバッファへのレンダリング
-    glEnable(GL_DEPTH_TEST);
-    pass1->loadMatrix(mp, mv * mt * tb.get());
+    simple->loadMatrix(mp, mv * mt * tb.get());
     model->draw();
-
-    // フレームバッファオブジェクト指定
-    glBindFramebuffer(GL_FRAMEBUFFER, fb[1]);
-
-    // 画面クリア
-    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-    // 速度バッファへのレンダリング
-    pass2->use(pass1->back(), pass1->front());
-    glDrawArrays(GL_TRIANGLES, 0, model->pnum());
-    pass2->unuse();
-
-    // バッファオブジェクトの入れ替え
-    pass1->swapBuffers();
-
-    // フレームバッファオブジェクト解除
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-    // カラーテクスチャの使用
-    texture0->use(0);
-    texture1->use(1);
-
-    // 画面いっぱいの矩形の描画
-    glViewport(vp[0], vp[1], vp[2], vp[3]);
-    glDisable(GL_DEPTH_TEST);
-    rect->draw();
-
-    // カラーテクスチャの解放
-    texture0->unuse();
-    texture1->unuse();
 
     // ダブルバッファリング
     glfwSwapBuffers();
+
+    // 次のイベントを待つ
+    glfwWaitEvents();
   }
 
   return EXIT_SUCCESS;

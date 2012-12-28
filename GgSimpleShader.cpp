@@ -5,10 +5,9 @@
 
 #include "GgSimpleShader.h"
 
-gg::GgSimpleShader::GgSimpleShader(const char *vert, const char *frag,
-  const char *geom, GLenum input, GLenum output, GLint vertices,
+gg::GgSimpleShader::GgSimpleShader(const char *vert, const char *frag, const char *geom, 
   GLint nvarying, const char **varyings)
-  : GgPointShader(vert, frag, geom, input, output, vertices, nvarying, varyings)
+  : GgPointShader(vert, frag, geom, nvarying, varyings)
 {
   // ƒvƒƒOƒ‰ƒ€–¼
   GLuint program = get();

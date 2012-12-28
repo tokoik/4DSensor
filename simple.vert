@@ -1,4 +1,4 @@
-#version 120
+#version 140
 
 // 光源
 uniform vec4 lpos;  // 位置
@@ -18,16 +18,16 @@ uniform mat4 mc;    // クリッピング座標系への変換行列
 uniform mat4 mg;    // 法線ベクトルの変換行列
 
 // 頂点属性
-attribute vec4 pv;  // ローカル座標系の頂点位置
-attribute vec4 nv;  // 頂点の法線ベクトル
+in vec4 pv;         // ローカル座標系の頂点位置
+in vec4 nv;         // 頂点の法線ベクトル
 
 // 反射光強度
-varying vec4 iamb;  // 環境光の反射光
-varying vec4 idiff; // 拡散反射光
-varying vec4 ispec; // 鏡面反射光
+out vec4 iamb;      // 環境光の反射光
+out vec4 idiff;     // 拡散反射光
+out vec4 ispec;     // 鏡面反射光
 
 // transform feedback
-varying vec4 p1;	// 現在の頂点位置を保存するフィードバックバッファ
+out vec4 p1;        // 現在の頂点位置を保存するフィードバックバッファ
 
 void main(void)
 {

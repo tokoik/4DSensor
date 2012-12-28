@@ -26,9 +26,6 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include <iostream>
 #include <fstream>
 #include <sstream>
-#include <cstdlib>
-#include <cfloat>
-#include <cmath>
 #include <vector>
 #include <map>
 
@@ -1459,6 +1456,24 @@ GLubyte *gg::loadTga(const char *name, GLsizei &width, GLsizei &height, GLenum &
 }
 
 /*
+** テクスチャマッピング用のデータの読み込み
+*/
+void gg::loadTexture(GLsizei width, GLsizei height, GLenum internal, GLenum format, const GLvoid *image)
+{
+  // アルファチャンネルがついていれば 4 バイト境界に設定
+  glPixelStorei(GL_UNPACK_ALIGNMENT, (format == GL_BGRA || format == GL_RGBA) ? 4 : 1);
+
+  // テクスチャを割り当てる
+  glTexImage2D(GL_TEXTURE_2D, 0, internal, width, height, 0, format, GL_UNSIGNED_BYTE, image);
+
+  // バイリニア（ミップマップなし），エッジでクランプ
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
+
+/*
 ** テクスチャマッピング用の TGA 画像ファイルの読み込み
 */
 bool gg::loadImage(const char *name, GLenum internal)
@@ -1472,20 +1487,8 @@ bool gg::loadImage(const char *name, GLenum internal)
   // 画像の読み込み先
   GLubyte *image = loadTga(name, width, height, format);
 
-  // 画像が読み込めなかったら戻る
-  if (image == 0) return false;
-
-  // アルファチャンネルがついていれば 4 バイト境界に設定
-  glPixelStorei(GL_UNPACK_ALIGNMENT, (format == GL_BGRA) ? 4 : 1);
-
-  // テクスチャを割り当てる
-  glTexImage2D(GL_TEXTURE_2D, 0, internal, width, height, 0, format, GL_UNSIGNED_BYTE, image);
-
-  // バイリニア（ミップマップなし），エッジでクランプ
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  // テクスチャメモリへの読み込み
+  loadTexture(width, height, internal, format, image);
 
   // 読み込みに使ったメモリを開放する
   delete[] image;
@@ -1543,7 +1546,7 @@ bool gg::loadHeight(const char *name, float nz)
     nmap[i][0] = nx * 0.5f / nl + 0.5f;
     nmap[i][1] = ny * 0.5f / nl + 0.5f;
     nmap[i][2] = nz * 0.5f / nl + 0.5f;
-    nmap[i][3] = hmap[i] * 0.0039215686f; // = 1/255
+    nmap[i][3] = hmap[i] * 0.0039215686f; // == 1/255
   }
 
   // 高さマップの読み込みに使ったメモリを開放する
@@ -1830,7 +1833,9 @@ struct grp      // 面グループ
 /*
 ** 三角形分割された OBJ ファイルと MTL ファイルを読み込む
 */
-bool gg::loadObj(const char *name, GLuint &ng, GLuint (*&group)[2], GLfloat (*&ka)[4], GLfloat (*&kd)[4], GLfloat (*&ks)[4], GLfloat *&kshi, GLuint &nv, GLfloat (*&vert)[3], GLfloat (*&norm)[3], bool normalize)
+bool gg::loadObj(const char *name, GLuint &ng, GLuint (*&group)[2],
+  GLfloat (*&ka)[4], GLfloat (*&kd)[4], GLfloat (*&ks)[4], GLfloat *&kshi,
+  GLuint &nv, GLfloat (*&vert)[3], GLfloat (*&norm)[3], bool normalize)
 {
   // ファイルパスからディレクトリ名を取り出す
   std::string path(name);

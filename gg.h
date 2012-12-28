@@ -710,6 +710,11 @@ namespace gg
   extern GLubyte *loadTga(const char *name, GLsizei &width, GLsizei &height, GLenum &format);
 
   /*
+  ** テクスチャメモリの確保
+  */
+  extern void loadTexture(GLsizei width, GLsizei height, GLenum internal, GLenum format = GL_RGBA, const GLvoid *image = 0);
+
+  /*
   ** テクスチャマッピング用の TGA 画像ファイルの読み込み
   */
   extern bool loadImage(const char *name, GLenum internal);
@@ -1440,10 +1445,19 @@ namespace gg
     {
       glGenTextures(1, &texture);
     }
-    GgTexture(const char *name, GLenum internal = GL_RGB)
+    GgTexture(GLsizei width, GLsizei height, GLenum internal = GL_RGBA, GLenum format = GL_RGBA, const GLvoid *image = 0)
     {
       glGenTextures(1, &texture);
-      load(name, internal);
+      glBindTexture(GL_TEXTURE_2D, texture);
+      loadTexture(width, height, internal, format, image);
+      glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    GgTexture(const char *name, GLenum internal = GL_RGBA)
+    {
+      glGenTextures(1, &texture);
+      glBindTexture(GL_TEXTURE_2D, texture);
+      loadImage(name, internal);
+      glBindTexture(GL_TEXTURE_2D, 0);
     }
     GgTexture(const GgTexture &o)
       : GgAttribute(o), texture(o.texture) {}
@@ -1457,15 +1471,6 @@ namespace gg
         texture = o.texture;
       }
       return *this;
-    }
-
-    // 拡散反射色テクスチャを読み込む
-    //     name: ファイル名, internal: GL_RGB か GL_RGBA
-    void load(const char *name, GLenum internal = GL_RGB) const
-    {
-      glBindTexture(GL_TEXTURE_2D, texture);
-      loadImage(name, internal);
-      glBindTexture(GL_TEXTURE_2D, 0);
     }
 
     // テクスチャオブジェクトを結合する
@@ -1513,7 +1518,9 @@ namespace gg
       )
       : GgTexture()
     {
-      load(name, nz);
+      glBindTexture(GL_TEXTURE_2D, get());
+      loadHeight(name, nz);
+      glBindTexture(GL_TEXTURE_2D, 0);
     }
     GgNormalTexture(const GgNormalTexture &o)
       : GgTexture(o) {}
@@ -1523,13 +1530,6 @@ namespace gg
     {
       GgTexture::operator=(o);
       return *this;
-    }
-
-    // 高さマップを読み込んで法線マップを作成する
-    //    name: ファイル名, nz: 法線マップの z 成分の値
-    void load(const char *name, float nz = 1.0f) const
-    {
-      loadHeight(name, nz);
     }
   };
 
