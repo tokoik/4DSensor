@@ -47,6 +47,12 @@ class DisplaceShader
   // 変位マップのサンプラの uniform 変数の場所
   GLint dmapLoc;
 
+  // テクスチャ座標のスケール
+  GLfloat scale[2];
+
+  // テクスチャ座標のスケールの uniform 変数の場所
+  GLint scaleLoc;
+
   // テクスチャ座標の間隔
   GLfloat step[2];
 
@@ -80,6 +86,9 @@ public:
     // 変位マップのサンプラの unniform 変数の場所を得る
     dmapLoc = glGetUniformLocation(program, "dmap");
 
+    // テクスチャ座標のスケールの uniform 変数の場所を得る
+    scaleLoc = glGetUniformLocation(program, "scale");
+
     // テクスチャ座標の間隔の uniform 変数の場所を得る
     stepLoc = glGetUniformLocation(program, "step");
 
@@ -97,6 +106,10 @@ public:
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture(GL_TEXTURE_2D, 0);
 
+    // テクスチャ座標のスケールを求める
+    scale[0] = (GLfloat)MESHSLICES / (GLfloat)TEXWIDTH;
+    scale[1] = (GLfloat)MESHSTACKS / (GLfloat)TEXHEIGHT;
+
     // テクスチャ座標の間隔を求める
     step[0] = 1.0f / (GLfloat)TEXWIDTH;
     step[1] = 1.0f / (GLfloat)TEXHEIGHT;
@@ -108,8 +121,12 @@ public:
   DisplaceShader(const DisplaceShader &o)
     : GgSimpleShader(o), dmap(o.dmap), dmapLoc(o.dmapLoc), stepLoc(o.stepLoc), pitchLoc(o.pitchLoc)
   {
+    scale[0] = o.scale[0];
+    scale[1] = o.scale[1];
+
     step[0] = o.step[0];
     step[1] = o.step[1];
+
     pitch[0] = o.pitch[0];
     pitch[1] = o.pitch[1];
   }
@@ -123,6 +140,10 @@ public:
 
       dmap = o.dmap;
       dmapLoc = o.dmapLoc;
+
+      scale[0] = o.scale[0];
+      scale[1] = o.scale[1];
+      scaleLoc = o.scaleLoc;
 
       step[0] = o.step[0];
       step[1] = o.step[1];
@@ -157,6 +178,7 @@ public:
 
     // uniform 変数を設定する
     glUniform1i(dmapLoc, 0);
+    glUniform2fv(scaleLoc, 1, scale);
     glUniform2fv(stepLoc, 1, step);
     glUniform2fv(pitchLoc, 1, pitch);
 

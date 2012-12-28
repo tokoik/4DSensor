@@ -3,6 +3,9 @@
 // 高さマップ
 uniform sampler2D hmap;
 
+// テクスチャ座標のスケール
+uniform vec2 scale;
+
 // テクスチャ座標の間隔
 uniform vec2 step;
 
@@ -41,7 +44,7 @@ out vec4 p1;        // 現在の頂点位置を保存するフィードバックバッファ
 void main(void)
 {
   // テクスチャ座標
-  vec2 t = pv.xy * vec2(640.0 / 1024.0, 480.0 / 512.0);
+  vec2 t = pv.xy * scale;
 
   // 高さ
   float z = texture2D(hmap, t).r;
