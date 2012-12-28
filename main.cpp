@@ -332,6 +332,10 @@ int main(int argc, const char * argv[])
   // シェーダ
   DisplaceShader *displace = dynamic_cast<DisplaceShader *>(mesh->getShader());
 
+  // 変位テクスチャ
+  static GLfloat depth[MESHSLICES * MESHSTACKS];
+  displace->setDepth(depth);
+
   // マウスボタンの状態
   bool mouse_r = false;
 
@@ -401,9 +405,6 @@ int main(int argc, const char * argv[])
       }
     }
 
-    // 変位テクスチャの作成
-    static GLfloat depth[MESHSLICES * MESHSTACKS];
-    displace->setDepth(depth);
 #if 1
     GLfloat phase = fmod((GLfloat)glfwGetTime(), 1.0f) * 6.2831853f;
     for (GLuint j = 0; j < MESHSTACKS; ++j)
