@@ -1,5 +1,6 @@
 #include <iostream>
 #include <cstdarg>
+#include <cmath>
 
 #include "gg.h"
 using namespace gg;
@@ -148,7 +149,7 @@ public:
     va_end(list);
 
     // 基底クラスのシェーダの設定を呼び出す
-    GgSimpleShader::use(vert);
+    GgSimpleShader::use(vert, norm);
 
     // テクスチャユニットを指定する
     glActiveTexture(GL_TEXTURE0);
@@ -299,7 +300,7 @@ int main(int argc, const char * argv[])
 
   // OpenGL Version 3.1 を指定する
   glfwOpenWindowHint(GLFW_OPENGL_VERSION_MAJOR, 3);
-  glfwOpenWindowHint(GLFW_OPENGL_VERSION_MINOR, 1);
+  glfwOpenWindowHint(GLFW_OPENGL_VERSION_MINOR, 2);
 
   // GLFW のウィンドウを開く
   if (!glfwOpenWindow(0, 0, 0, 0, 0, 0, 0, 0, GLFW_WINDOW))
