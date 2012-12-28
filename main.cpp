@@ -1,6 +1,7 @@
-#include <iostream>
+#include <cstdlib>
 #include <cstdarg>
 #include <cmath>
+#include <iostream>
 
 #include "gg.h"
 using namespace gg;
