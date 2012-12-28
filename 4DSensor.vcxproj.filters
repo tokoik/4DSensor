@@ -43,10 +43,10 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <None Include="simple.frag">
+    <None Include="displace.frag">
       <Filter>シェーダー ファイル</Filter>
     </None>
-    <None Include="simple.vert">
+    <None Include="displace.vert">
       <Filter>シェーダー ファイル</Filter>
     </None>
   </ItemGroup>

@@ -1,12 +1,8 @@
 #include <iostream>
+#include <cstdarg>
 
 #include "gg.h"
 using namespace gg;
-
-/*
-** シェーダ
-*/
-#include "GgSimpleShader.h"
 
 /*
 ** トラックボール処理
@@ -14,12 +10,9 @@ using namespace gg;
 static GgTrackball tb;
 
 /*
-** 変換行列
+** 投影変換行列
 */
-static GgMatrix mv;     // 視野変換行列
-static GgMatrix mp;     // 投影変換行列
-static GgMatrix mt;     // 平行移動
-static GgMatrix ms;     // スケーリング
+static GgMatrix mp;
 
 /*
 ** メッシュ
@@ -35,11 +28,154 @@ static GgElements *mesh = 0;
 */
 #define TEXWIDTH 1024
 #define TEXHEIGHT 512
-static GLfloat depth[MESHSLICES * MESHSTACKS];
-static GLuint displace;
 
 /*
-** 後処理
+** シェーダ
+*/
+#include "GgSimpleShader.h"
+class DisplaceShader
+  : public GgSimpleShader
+{
+  // 変位マップのテクスチャ
+  const GLfloat *depth;
+
+  // 変位マップのテクスチャ名
+  GLuint dmap;
+
+  // 変位マップのサンプラの uniform 変数の場所
+  GLint dmapLoc;
+
+  // テクスチャ座標の間隔
+  GLfloat step[2];
+
+  // テクスチャ座標の間隔の uniform 変数の場所
+  GLint stepLoc;
+
+  // 画素の実空間における間隔
+  GLfloat pitch[2];
+
+  // 画素の実空間における間隔の uniform 変数の場所
+  GLint pitchLoc;
+
+public:
+
+  // デストラクタ
+  virtual ~DisplaceShader(void) {}
+
+  // コンストラクタ
+  DisplaceShader(
+    const char *vert = "displace.vert",
+    const char *frag = "displace.frag",
+    const char *geom = 0,
+    GLint nvarying = 0,
+    const char **varyings = 0
+    )
+    : GgSimpleShader(vert, frag, geom, nvarying, varyings)
+  {
+    // プログラム名
+    GLuint program = get();
+
+    // 変位マップのサンプラの unniform 変数の場所を得る
+    dmapLoc = glGetUniformLocation(program, "dmap");
+
+    // テクスチャ座標の間隔の uniform 変数の場所を得る
+    stepLoc = glGetUniformLocation(program, "step");
+
+    // 画素の実空間における間隔の uniform 変数の場所を得る
+    pitchLoc = glGetUniformLocation(program, "pitch");
+
+    // 変位マップのテクスチャメモリを準備する
+    depth = 0;
+    glGenTextures(1, &dmap);
+    glBindTexture(GL_TEXTURE_2D, dmap);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, TEXWIDTH, TEXHEIGHT, 0, GL_RED, GL_FLOAT, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    // テクスチャ座標の間隔を求める
+    step[0] = 1.0f / (GLfloat)TEXWIDTH;
+    step[1] = 1.0f / (GLfloat)TEXHEIGHT;
+
+    // 画素の実空間における間隔を求める
+    pitch[0] = MESHWIDTH / (GLfloat)MESHSLICES;
+    pitch[1] = MESHHEIGHT / (GLfloat)MESHSTACKS;
+  }
+  DisplaceShader(const DisplaceShader &o)
+    : GgSimpleShader(o), dmap(o.dmap), dmapLoc(o.dmapLoc), stepLoc(o.stepLoc), pitchLoc(o.pitchLoc)
+  {
+    step[0] = o.step[0];
+    step[1] = o.step[1];
+    pitch[0] = o.pitch[0];
+    pitch[1] = o.pitch[1];
+  }
+
+  // 代入
+  DisplaceShader &operator=(const DisplaceShader &o)
+  {
+    if (&o != this)
+    {
+      DisplaceShader::operator=(o);
+
+      dmap = o.dmap;
+      dmapLoc = o.dmapLoc;
+
+      step[0] = o.step[0];
+      step[1] = o.step[1];
+      stepLoc = o.stepLoc;
+
+      pitch[0] = o.pitch[0];
+      pitch[1] = o.pitch[1];
+      pitchLoc = o.pitchLoc;
+    }
+    return *this;
+  }
+
+  // 使用する変位マップ
+  void setDepth(const GLfloat *depth)
+  {
+    this->depth = depth;
+  }
+
+  // シェーダの使用開始
+  virtual void use(GLuint vert, ...) const
+  {
+    va_list list;
+    va_start(list, vert);
+    const GLuint norm = va_arg(list, GLuint);
+    va_end(list);
+
+    // 基底クラスのシェーダの設定を呼び出す
+    GgSimpleShader::use(vert);
+
+    // テクスチャユニットを指定する
+    glActiveTexture(GL_TEXTURE0);
+
+    // uniform 変数を設定する
+    glUniform1i(dmapLoc, 0);
+    glUniform2fv(stepLoc, 1, step);
+    glUniform2fv(pitchLoc, 1, pitch);
+
+    // 変位テクスチャを有効にする
+    glBindTexture(GL_TEXTURE_2D, dmap);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MESHSLICES, MESHSTACKS, GL_RED, GL_FLOAT, depth);
+  }
+
+  // シェーダの使用終了
+  virtual void unuse(void) const
+  {
+    // 変位テクスチャを無効にする
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    // 基底クラスのシェーダの設定を呼び出す
+    GgSimpleShader::unuse();
+  }
+};
+
+/*
+** 後始末
 */
 static void leave(void)
 {
@@ -61,7 +197,7 @@ static void init(void)
   GLfloat (*norm)[3] = new GLfloat[nv][3];
   GLuint (*face)[3] = new GLuint[nf][3];
 
-  // メッシュを構成する各ポリゴンの頂点位置の算出
+  // メッシュを構成する頂点のパラメータ座標の算出
   for (GLuint j = 0; j < MESHSTACKS; ++j)
   {
     GLfloat y = (GLfloat)j / (GLfloat)(MESHSTACKS - 1);
@@ -70,9 +206,11 @@ static void init(void)
     {
       GLfloat x = (GLfloat)i / (GLfloat)(MESHSLICES - 1);
       GLuint k = MESHSLICES * j + i;
+
       vert[k][0] = x;
       vert[k][1] = y;
       vert[k][2] = 0.0;
+
       norm[k][0] = 0.0f;
       norm[k][1] = 0.0f;
       norm[k][2] = 1.0f;
@@ -86,10 +224,12 @@ static void init(void)
     for (GLuint i = 0; i < MESHSLICES - 1; ++i)
     {
       GLuint k = MESHSLICES * j + i;
+
       face[nf][0] = k;
       face[nf][1] = k + MESHSLICES;
       face[nf][2] = k + MESHSLICES + 1;
       ++nf;
+
       face[nf][0] = k;
       face[nf][1] = k + MESHSLICES + 1;
       face[nf][2] = k + 1;
@@ -99,60 +239,33 @@ static void init(void)
 
   // メッシュデータの生成
   mesh = new GgElements(nv, vert, norm, nf, face);
+  delete[] vert;
+  delete[] norm;
+  delete[] face;
 
   // シェーダプログラムの読み込み
-  GgSimpleShader *simple = new GgSimpleShader("simple.vert", "simple.frag");
+  DisplaceShader *displace = new DisplaceShader();
 
   // 光源
-  simple->setLightPosition(3.0f, 4.0f, 5.0f);
-  simple->setLightAmbient(0.2f, 0.2f, 0.2f);
-  simple->setLightDiffuse(1.0f, 1.0f, 1.0f);
-  simple->setLightSpecular(1.0f, 1.0f, 1.0f);
+  displace->setLightPosition(3.0f, 4.0f, 5.0f);
+  displace->setLightAmbient(0.2f, 0.2f, 0.2f);
+  displace->setLightDiffuse(1.0f, 1.0f, 1.0f);
+  displace->setLightSpecular(1.0f, 1.0f, 1.0f);
 
   // 材質
-  simple->setMaterialAmbient(0.8f, 0.6f, 0.6f);
-  simple->setMaterialDiffuse(0.8f, 0.6f, 0.6f);
-  simple->setMaterialSpecular(0.2f, 0.2f, 0.2f);
-  simple->setMaterialShininess(50.0f);
+  displace->setMaterialAmbient(0.2f, 0.3f, 0.6f);
+  displace->setMaterialDiffuse(0.2f, 0.3f, 0.6f);
+  displace->setMaterialSpecular(0.3f, 0.3f, 0.3f);
+  displace->setMaterialShininess(60.0f);
 
   // メッシュデータにシェーダを結合する
-  mesh->attachShader(simple);
-  
-  // 変位テクスチャ
-  for (GLuint j = 0; j < MESHSTACKS; ++j)
-  {
-    GLfloat y = ((GLfloat)j / (GLfloat)(MESHSTACKS - 1) - 0.5f) * MESHHEIGHT / MESHWIDTH;
-
-    for (GLuint i = 0; i < MESHSLICES; ++i)
-    {
-      GLfloat x = (GLfloat)i / (GLfloat)(MESHSLICES - 1) - 0.5f;
-      depth[MESHSLICES * j + i] = exp(-20.0f * (x * x + y * y));
-    }
-  }
-  glGenTextures(1, &displace);
-  glBindTexture(GL_TEXTURE_2D, displace);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, TEXWIDTH, TEXHEIGHT, 0, GL_RED, GL_FLOAT, 0);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  glBindTexture(GL_TEXTURE_2D, 0);
-
-  // 視野変換行列
-  mv.loadLookat(0.0f, 0.0f, 3.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
-  
-  // 平行移動
-  mt.loadIdentity();
-
-  // スケーリング
-  ms.loadScale(MESHWIDTH, MESHHEIGHT, 1.0f);
-  ms.translate(-0.5f, -0.5f, 0.0f);
+  mesh->attachShader(displace);
   
   // 初期設定
   glDisable(GL_CULL_FACE);
   glEnable(GL_DEPTH_TEST);
   
-  // 後始末
+  // 後始末の予約
   atexit(leave);
 }
 
@@ -165,7 +278,7 @@ static void GLFWCALL resize(int w, int h)
   glViewport(0, 0, w, h);
   
   // 投影変換行列
-  mp.loadPerspective(0.6f, (GLfloat)w / (GLfloat)h, 1.0f, 10.0f);
+  mp.loadPerspective(0.6f, (GLfloat)w / (GLfloat)h, 0.1f, 10.0f);
 
   // トラックボールする範囲
   tb.region(w, h);
@@ -207,6 +320,18 @@ int main(int argc, const char * argv[])
   // OpenGL の初期設定
   init();
 
+  // 視野変換行列
+  GgMatrix mv;
+  mv.loadLookat(0.0f, 0.0f, 3.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+  
+  // スケーリング
+  GgMatrix ms;
+  ms.loadScale(MESHWIDTH, MESHHEIGHT, 1.0f);
+  ms.translate(-0.5f, -0.5f, 0.0f);
+  
+  // シェーダ
+  DisplaceShader *displace = dynamic_cast<DisplaceShader *>(mesh->getShader());
+
   // マウスボタンの状態
   bool mouse_r = false;
 
@@ -220,6 +345,9 @@ int main(int argc, const char * argv[])
   int x0, y0;
   glfwGetMousePos(&x0, &y0);
 
+  // タイマーの初期化
+  glfwSetTime(0.0);
+
   // 図形を表示する
   while (glfwGetWindowParam(GLFW_OPENED) && !glfwGetKey(GLFW_KEY_ESC))
   {
@@ -228,7 +356,7 @@ int main(int argc, const char * argv[])
     glfwGetMousePos(&x1, &y1);
 
     // マウスホイールの値
-    GLfloat z = (GLfloat)glfwGetMouseWheel() * 0.1f;
+    GLfloat z = (GLfloat)glfwGetMouseWheel() * 0.2f;
 
     // ウィンドウのサイズ
     int w, h;
@@ -245,6 +373,7 @@ int main(int argc, const char * argv[])
     x0 = x1;
     y0 = y1;
     // 変換行列に平行移動量を設定
+    GgMatrix mt;
     mt.loadTranslate(x, y, z);
 
     // 右マウスボタン操作
@@ -272,23 +401,38 @@ int main(int argc, const char * argv[])
       }
     }
 
+    // 変位テクスチャの作成
+    static GLfloat depth[MESHSLICES * MESHSTACKS];
+    displace->setDepth(depth);
+#if 1
+    GLfloat phase = fmod((GLfloat)glfwGetTime(), 1.0f) * 6.2831853f;
+    for (GLuint j = 0; j < MESHSTACKS; ++j)
+    {
+      GLfloat y = ((GLfloat)j / (GLfloat)(MESHSTACKS - 1) - 0.5f) * MESHHEIGHT / MESHWIDTH;
+
+      for (GLuint i = 0; i < MESHSLICES; ++i)
+      {
+        GLfloat x = (GLfloat)i / (GLfloat)(MESHSLICES - 1) - 0.5f;
+        depth[MESHSLICES * j + i] = cos(sqrt(x * x + y * y) * 31.41593f - phase) * 0.1f + 0.1f;
+      }
+    }
+#endif
+
     // 画面クリア
-    glClearColor(0.1f, 0.3f, 0.5f, 0.0f);
+    glClearColor(0.8f, 0.8f, 0.5f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     // カラーバッファへのレンダリング
-    dynamic_cast<GgSimpleShader *>(mesh->getShader())->loadMatrix(mp, mv * mt * tb.get() * ms);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, displace);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MESHSLICES, MESHSTACKS, GL_RED, GL_FLOAT, depth);
+    displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
-    glBindTexture(GL_TEXTURE_2D, 0);
 
     // ダブルバッファリング
     glfwSwapBuffers();
 
+#if 0
     // 次のイベントを待つ
     glfwWaitEvents();
+#endif
   }
 
   return EXIT_SUCCESS;

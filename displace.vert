@@ -3,6 +3,12 @@
 // 高さマップ
 uniform sampler2D hmap;
 
+// テクスチャ座標の間隔
+uniform vec2 step;
+
+// 画素の実空間における間隔
+uniform vec2 pitch;
+
 // 光源
 uniform vec4 lpos;  // 位置
 uniform vec4 lamb;  // 環境光成分
@@ -41,8 +47,8 @@ void main(void)
   float z = texture2D(hmap, t).r;
 
   // 法線
-  vec3 vx = vec3(1.0 / 1024.0, 0.0, texture2D(hmap, t + vec2(1.0 / 1024.0, 0.0)).r - z);
-  vec3 vy = vec3(0.0, 1.0 / 512.0, texture2D(hmap, t + vec2(0.0, 1.0 / 512.0)).r - z);
+  vec3 vx = vec3(pitch.x, 0.0, texture2D(hmap, t + vec2(step.x, 0.0f)).r - z);
+  vec3 vy = vec3(0.0, pitch.y, texture2D(hmap, t + vec2(0.0f, step.y)).r - z);
 
   // 陰影計算の準備
   vec4 q = vec4(pv.xy, pv.z + z, pv.w);
