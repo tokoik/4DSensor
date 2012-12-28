@@ -1891,7 +1891,7 @@ namespace gg
   /*
   ** 三角形の形状データ
   */
-  class GgObject
+  class GgElements
     : public GgTriangles
   {
     // インデックスバッファオブジェクト
@@ -1900,21 +1900,21 @@ namespace gg
   public:
 
     // デストラクタ
-    virtual ~GgObject(void) {}
+    virtual ~GgElements(void) {}
 
     // コンストラクタ
-    GgObject(void) {}
-    GgObject(GLuint n, const GLfloat (*pos)[3], const GLfloat (*norm)[3],
+    GgElements(void) {}
+    GgElements(GLuint n, const GLfloat (*pos)[3], const GLfloat (*norm)[3],
       GLuint f, const GLuint (*face)[3], GLenum usage = GL_STATIC_DRAW)
       : GgTriangles(n, pos, norm, usage)
     {
       index.load(GL_ELEMENT_ARRAY_BUFFER, f, face);
     }
-    GgObject(const GgObject &o)
+    GgElements(const GgElements &o)
       : GgTriangles(o), index(o.index) {}
 
     // 代入
-    GgObject &operator=(const GgObject &o)
+    GgElements &operator=(const GgElements &o)
     {
       if (&o != this)
       {
@@ -1968,12 +1968,12 @@ namespace gg
   /*
   ** 三角形分割された Alias OBJ ファイル (Arrays 形式)
   */
-  extern GgTriangles *ggObjArray(const char *name, bool normalize = false);
+  extern GgTriangles *ggArraysObj(const char *name, bool normalize = false);
 
   /*
   ** 三角形分割された Alias OBJ ファイル (Elements 形式)
   */
-  extern GgObject *ggObj(const char *name, bool normalize = false);
+  extern GgElements *ggElementsObj(const char *name, bool normalize = false);
 }
 
 #endif

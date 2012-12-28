@@ -1,5 +1,8 @@
 #version 140
 
+// 高さマップ
+uniform sampler2D hmap;
+
 // 光源
 uniform vec4 lpos;  // 位置
 uniform vec4 lamb;  // 環境光成分
@@ -31,11 +34,22 @@ out vec4 p1;        // 現在の頂点位置を保存するフィードバックバッファ
 
 void main(void)
 {
+  // テクスチャ座標
+  vec2 t = pv.xy * vec2(640.0 / 1024.0, 480.0 / 512.0);
+
+  // 高さ
+  float z = texture2D(hmap, t).r;
+
+  // 法線
+  vec3 vx = vec3(1.0 / 1024.0, 0.0, texture2D(hmap, t + vec2(1.0 / 1024.0, 0.0)).r - z);
+  vec3 vy = vec3(0.0, 1.0 / 512.0, texture2D(hmap, t + vec2(0.0, 1.0 / 512.0)).r - z);
+
   // 陰影計算の準備
-  vec4 p = mw * pv;
+  vec4 q = vec4(pv.xy, pv.z + z, pv.w);
+  vec4 p = mw * q;
   vec3 v = normalize(p.xyz / p.w);
   vec3 l = normalize((lpos * p.w - p * lpos.w).xyz);
-  vec3 n = normalize((mg * nv).xyz);
+  vec3 n = normalize((mg * vec4(cross(vx, vy), 0.0)).xyz);
   vec3 h = normalize(l - v);
 
   // 陰影計算
@@ -44,7 +58,7 @@ void main(void)
   iamb = kamb * lamb;
   
   // 頂点位置の算出
-  gl_Position = mc * pv;
+  gl_Position = mc * q;
 
   // 現在のスクリーン上の頂点位置を保存する
   p1 = gl_Position;

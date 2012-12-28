@@ -3272,7 +3272,7 @@ void gg::GgTriangles::draw(void) const
 /*
 ** オブジェクト：描画
 */
-void gg::GgObject::draw(void) const
+void gg::GgElements::draw(void) const
 {
   // シェーダプログラムの使用を開始する
   getShader()->use(pbuf(), nbuf());
@@ -3406,69 +3406,26 @@ gg::GgTriangles *gg::ggEllipse(GLfloat width, GLfloat height, GLuint slices)
 /*
 ** 三角形分割された Alias OBJ ファイル (Arrays 形式)
 */
-gg::GgTriangles *gg::ggObjArray(const char *name, bool normalize)
+gg::GgTriangles *gg::ggArraysObj(const char *name, bool normalize)
 {
-  GLuint nv, nf;
+  GLuint ng, nv;
+  GLuint (*group)[2];
+  GLfloat (*ka)[4], (*kd)[4], (*ks)[4], *kshi;
   GLfloat (*vert)[3], (*norm)[3];
-  GLuint (*face)[3];
 
-  if (!loadObj(name, nv, vert, norm, nf, face, normalize)) return 0;
-
-  GLfloat (*fnorm)[3] = 0;
-  GLfloat (*fvert)[3] = 0;
-  try
-  {
-    fvert = new GLfloat[nf * 3][3];
-    fnorm = new GLfloat[nf * 3][3];
-  }
-  catch (std::bad_alloc e)
-  {
-    delete[] fvert;
-    return 0;
-  }
-
-  // 頂点データを各三角形の頂点に分配する
-  for (GLuint f = 0; f < nf; ++f)
-  {
-    GLuint f0 = f * 3, f1 = f0 + 1, f2 = f1 + 1;
-    GLuint v0 = face[f][0], v1 = face[f][1], v2 = face[f][2];
-
-    // 位置
-    fvert[f0][0] = vert[v0][0];
-    fvert[f0][1] = vert[v0][1];
-    fvert[f0][2] = vert[v0][2];
-
-    fvert[f1][0] = vert[v1][0];
-    fvert[f1][1] = vert[v1][1];
-    fvert[f1][2] = vert[v1][2];
-
-    fvert[f2][0] = vert[v2][0];
-    fvert[f2][1] = vert[v2][1];
-    fvert[f2][2] = vert[v2][2];
-
-    // 法線
-    fnorm[f0][0] = norm[v0][0];
-    fnorm[f0][1] = norm[v0][1];
-    fnorm[f0][2] = norm[v0][2];
-
-    fnorm[f1][0] = norm[v1][0];
-    fnorm[f1][1] = norm[v1][1];
-    fnorm[f1][2] = norm[v1][2];
-
-    fnorm[f2][0] = norm[v2][0];
-    fnorm[f2][1] = norm[v2][1];
-    fnorm[f2][2] = norm[v2][2];
-  }
+  if (!loadObj(name, ng, group, ka, kd, ks, kshi, nv, vert, norm, normalize)) return 0;
 
   // オブジェクトの作成
-  GgTriangles *obj = new gg::GgTriangles(nf * 3, fvert, fnorm);
+  GgTriangles *obj = new gg::GgTriangles(nv, vert, norm);
 
   // 作業用のメモリの解放
+  delete[] group;
+  delete[] ka;
+  delete[] kd;
+  delete[] ks;
+  delete[] kshi;
   delete[] vert;
   delete[] norm;
-  delete[] face;
-  delete[] fnorm;
-  delete[] fvert;
 
   return obj;
 }
@@ -3476,7 +3433,7 @@ gg::GgTriangles *gg::ggObjArray(const char *name, bool normalize)
 /*
 ** 三角形分割された Alias OBJ ファイル (Elements 形式)
 */
-gg::GgObject *gg::ggObj(const char *name, bool normalize)
+gg::GgElements *gg::ggElementsObj(const char *name, bool normalize)
 {
   GLuint nv, nf;
   GLfloat (*vert)[3], (*norm)[3];
@@ -3485,7 +3442,7 @@ gg::GgObject *gg::ggObj(const char *name, bool normalize)
   if (!loadObj(name, nv, vert, norm, nf, face, normalize)) return 0;
 
   // オブジェクトの作成
-  GgObject *obj = new gg::GgObject(nv, vert, norm, nf, face);
+  GgElements *obj = new gg::GgElements(nv, vert, norm, nf, face);
 
   // 作業用のメモリの解放
   delete[] vert;
