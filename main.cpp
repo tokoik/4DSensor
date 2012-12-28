@@ -32,6 +32,11 @@ static GgElements *mesh = 0;
 #define TEXHEIGHT 512
 
 /*
+** 視点の位置
+*/
+#define DISTANCE 3.0f
+
+/*
 ** シェーダ
 */
 #include "GgSimpleShader.h"
@@ -346,7 +351,7 @@ int main(int argc, const char * argv[])
 
   // 視野変換行列
   GgMatrix mv;
-  mv.loadLookat(0.0f, 0.0f, 3.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+  mv.loadLookat(0.0f, 0.0f, DISTANCE, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
   
   // スケーリング
   GgMatrix ms;
@@ -397,12 +402,12 @@ int main(int argc, const char * argv[])
       x += 2.0f * (GLfloat)(x1 - x0) / (GLfloat)w;
       y -= 2.0f * (GLfloat)(y1 - y0) / (GLfloat)h;
     }
-    // マウスの現フレームでの位置を保存
-    x0 = x1;
-    y0 = y1;
     // 変換行列に平行移動量を設定
     GgMatrix mt;
     mt.loadTranslate(x, y, z);
+    // マウスの現フレームでの位置を保存
+    x0 = x1;
+    y0 = y1;
 
     // 右マウスボタン操作
     if (glfwGetMouseButton(GLFW_MOUSE_BUTTON_RIGHT))
@@ -430,6 +435,7 @@ int main(int argc, const char * argv[])
     }
 
 #if 1
+    // 変位マップを更新する
     GLfloat phase = fmod((GLfloat)glfwGetTime(), 1.0f) * 6.2831853f;
     for (GLuint j = 0; j < MESHSTACKS; ++j)
     {
@@ -438,7 +444,7 @@ int main(int argc, const char * argv[])
       for (GLuint i = 0; i < MESHSLICES; ++i)
       {
         GLfloat x = (GLfloat)i / (GLfloat)(MESHSLICES - 1) - 0.5f;
-        depth[MESHSLICES * j + i] = cos(sqrt(x * x + y * y) * 31.41593f - phase) * 0.1f + 0.1f;
+        depth[MESHSLICES * j + i] = (cos(sqrt(x * x + y * y) * 31.41593f - phase) + 1.0f) * 0.1f;
       }
     }
 #endif
