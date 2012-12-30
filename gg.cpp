@@ -1341,6 +1341,188 @@ void gg::ggFBOError(const char *msg)
 }
 
 /*
+** カラーバッファの内容を TGA ファイルに保存
+*/
+bool gg::saveColor(const char *name)
+{
+  // 現在のビューポートのサイズを得る
+  GLint viewport[4];
+  glGetIntegerv(GL_VIEWPORT, viewport);
+  
+  // ビューポートのサイズ分のメモリを確保する
+  size_t size = viewport[2] * viewport[3] * 3;
+  GLubyte *buffer = 0;
+  try
+  {
+    buffer = new GLubyte[size];
+  }
+  catch (std::bad_alloc e)
+  {
+    return false;
+  }
+
+  // 画面表示の完了を待つ
+  glFinish();
+
+  // デプスバッファの読み込み
+  glReadPixels(viewport[0], viewport[1], viewport[2], viewport[3],
+    GL_BGR, GL_UNSIGNED_BYTE, buffer);
+    
+  // ファイルを開く
+  std::ofstream file(name, std::ios::binary);
+  if (file.fail())
+  {
+    // 開けなかった
+    std::cerr << "Waring: Can't open file: " << name << std::endl;
+    return false;
+  }
+
+  // ヘッダの書き込み
+  unsigned char header[18] =
+  {
+    0,      // ID length
+    0,      // Color map type (none)
+    2,      // Image Type (uncompressed true color)
+    0, 0,   // Offset into the color map table
+    0, 0,   // Number of color map entries
+    0,      // Number of a color map entry bits per pixel
+    0, 0,   // Horizontal image position
+    0, 0,   // Vertical image position
+    viewport[2] & 0xff, viewport[2] >> 8,
+    viewport[3] & 0xff, viewport[3] >> 8,
+    24,     // Pixel depth (bits per pixel)
+    0       // Image descriptor
+  };
+  file.write((char *)header, sizeof header);
+  if (file.bad())
+  {
+    // ヘッダの書き込みに失敗した
+    std::cerr << "Waring: Can't write file header: " << name << std::endl;
+    file.close();
+    return 0;
+  }
+
+  // データの書き込み
+  file.write((char *)buffer, size);
+  std::streamoff pos = file.tellp();
+
+  // フッタの書き込み
+  unsigned char footer[26] =
+  {
+    (pos >> 24) & 0xff, (pos >> 16) & 0xff, (pos >> 8) & 0xff, pos & 0xff,
+    0, 0, 0, 0,
+    'T', 'R', 'U', 'E', 'V', 'I', 'S', 'I', 'O', 'N', '-', 'X', 'F', 'I', 'L', 'E', '.', '\0'
+  };
+  file.write((char *)footer, sizeof footer);
+
+  // 書き込みチェック
+  if (file.bad())
+  {
+    // 書き込みに失敗した
+    std::cerr << "Waring: Can't write image data: " << name << std::endl;
+  }
+
+  // ファイルを閉じる
+  file.close();
+
+  // メモリの解放
+  delete[] buffer;
+  
+  return true;
+}
+
+/*
+** デプスバッファの内容を TGA ファイルに保存
+*/
+bool gg::saveDepth(const char *name)
+{
+  // 現在のビューポートのサイズを得る
+  GLint viewport[4];
+  glGetIntegerv(GL_VIEWPORT, viewport);
+  
+  // ビューポートのサイズ分のメモリを確保する
+  size_t size = viewport[2] * viewport[3];
+  GLubyte *buffer = 0;
+  try
+  {
+    buffer = new GLubyte[size];
+  }
+  catch (std::bad_alloc e)
+  {
+    return false;
+  }
+
+  // 画面表示の完了を待つ
+  glFinish();
+
+  // デプスバッファの読み込み
+  glReadPixels(viewport[0], viewport[1], viewport[2], viewport[3],
+    GL_DEPTH_COMPONENT, GL_UNSIGNED_BYTE, buffer);
+    
+  // ファイルを開く
+  std::ofstream file(name, std::ios::binary);
+  if (file.fail())
+  {
+    // 開けなかった
+    std::cerr << "Waring: Can't open file: " << name << std::endl;
+    return false;
+  }
+
+  // ヘッダの書き込み
+  unsigned char header[18] =
+  {
+    0,      // ID length
+    0,      // Color map type (none)
+    3,      // Image Type (uncompressed rayscale)
+    0, 0,   // Offset into the color map table
+    0, 0,   // Number of color map entries
+    0,      // Number of a color map entry bits per pixel
+    0, 0,   // Horizontal image position
+    0, 0,   // Vertical image position
+    viewport[2] & 0xff, viewport[2] >> 8,
+    viewport[3] & 0xff, viewport[3] >> 8,
+    8,      // Pixel depth (bits per pixel)
+    0       // Image descriptor
+  };
+  file.write((char *)header, sizeof header);
+  if (file.bad())
+  {
+    // ヘッダの書き込みに失敗した
+    std::cerr << "Waring: Can't write file header: " << name << std::endl;
+    file.close();
+    return 0;
+  }
+
+  // データの書き込み
+  file.write((char *)buffer, size);
+  std::streamoff pos = file.tellp();
+
+  // フッタの書き込み
+  unsigned char footer[26] =
+  {
+    (pos >> 24) & 0xff, (pos >> 16) & 0xff, (pos >> 8) & 0xff, pos & 0xff,
+    0, 0, 0, 0,
+    'T', 'R', 'U', 'E', 'V', 'I', 'S', 'I', 'O', 'N', '-', 'X', 'F', 'I', 'L', 'E', '.', '\0'
+  };
+  file.write((char *)footer, sizeof footer);
+
+  // 書き込みチェック
+  if (file.bad())
+  {
+    // 書き込みに失敗した
+    std::cerr << "Waring: Can't write image data: " << name << std::endl;
+  }
+
+  // ファイルを閉じる
+  file.close();
+
+  // メモリの解放
+  delete[] buffer;
+  
+  return true;
+}
+
+/*
 ** TGA ファイル (8/16/24/32bit) の読み込み
 */
 GLubyte *gg::loadTga(const char *name, GLsizei &width, GLsizei &height, GLenum &format)
@@ -2226,10 +2408,10 @@ bool gg::loadObj(const char *name, GLuint &ng, GLuint (*&group)[2],
       // 法線番号が 0 なら
       if (fn == 0)
       {
-        // 面法線を頂点法線とする
-        norm[nv][0] = x;
-        norm[nv][1] = y;
-        norm[nv][2] = z;
+        // 頂点法線を保存する
+        norm[nv][0] = _vert[fv].norm.x;
+        norm[nv][1] = _vert[fv].norm.y;
+        norm[nv][2] = _vert[fv].norm.z;
       }
       else
       {

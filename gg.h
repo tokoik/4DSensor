@@ -671,22 +671,24 @@ namespace gg
   ** OpenGL のエラーチェック
   **
   **     OpenGL の API を呼び出し直後に実行すればエラーのあるときにメッセージを表示する
-  **     msg はメッセージの頭に追加する文字列
   */
-  extern void ggError(const char *msg = 0);
+  extern void ggError(
+    const char *msg = 0                 // 出力するメッセージの先頭に追加する文字列
+    );
 
   /*
   ** FBO のエラーチェック
   **
   **     FBO の API を呼び出し直後に実行すればエラーのあるときにメッセージを表示する
-  **     msg はメッセージに乗じる文字列
   */
-  extern void ggFBOError(const char *msg = 0);
+  extern void ggFBOError(
+    const char *msg = 0                 // 出力するメッセージの先頭に追加する文字列
+    );
 
   /*
   ** シェーダーソースファイルの読み込み
   */
-  extern GLuint loadShader(
+  extern GLuint loadShader(             // シェーダプログラムのプログラム名
     const char *vert,                   // バーテックスシェーダのソースファイル名
     const char *frag = 0,               // フラグメントシェーダのソースファイル名（0 なら不使用）
     const char *geom = 0,               // ジオメトリシェーダのソースファイル名（0 なら不使用）
@@ -697,42 +699,83 @@ namespace gg
   /*
   ** カラーバッファの内容を TGA ファイルに保存
   */
-  extern bool saveColor(const char *name);
+  extern bool saveColor(                // 読み込みできたら true
+    const char *name                    // 保存するファイル名
+    );
 
   /*
   ** デプスバッファの内容を TGA ファイルに保存
   */
-  extern bool saveDepth(const char *name);
+  extern bool saveDepth(                // 保存できたら true
+    const char *name                    // 保存するファイル名
+    );
 
   /*
   ** TGA ファイル (8/16/24/32bit) の読み込み
   */
-  extern GLubyte *loadTga(const char *name, GLsizei &width, GLsizei &height, GLenum &format);
+  extern GLubyte *loadTga(              // 読み込んだ画像データのポインタを返す (使用後 delete する)
+    const char *name,                   // 読み込むファイル名
+    GLsizei &width,                     // 読み込んだ TGA ファイルの幅
+    GLsizei &height,                    // 読み込んだ TGA ファイルの高さ
+    GLenum &format                      // 読み込んだ TGA ファイルの書式 (GL_R, GL_RG, GL_BGR, GL_BGRA)
+    );
 
   /*
   ** テクスチャメモリの確保
   */
-  extern void loadTexture(GLsizei width, GLsizei height, GLenum internal, GLenum format = GL_RGBA, const GLvoid *image = 0);
+  extern void loadTexture(
+    GLsizei width,                      // 確保するテクスチャメモリの幅
+    GLsizei height,                     // 確保するテクスチャメモリの高さ
+    GLenum internal,                    // 確保するテクスチャメモリの内部書式
+    GLenum format = GL_RGBA,            // image の書式
+    const GLvoid *image = 0
+    );
 
   /*
-  ** テクスチャマッピング用の TGA 画像ファイルの読み込み
+  ** TGA ファイルをテクスチャメモリに読み込む
   */
-  extern bool loadImage(const char *name, GLenum internal);
+  extern bool loadImage(                // 読み込みできたら true
+    const char *name,                   // 読み込むファイル名
+    GLenum internal                     // テクスチャメモリの内部フォーマット
+    );
 
   /*
-  ** 高さマップ用の TGA 画像ファイルの読み込んで法線マップを作成する
+  ** TGA 画像ファイルの高さマップ読み込んでテクスチャメモリに法線マップを作成する
   */
-  extern bool loadHeight(const char *name, float nz);
+  extern bool loadHeight(               // 読み込みできたら true
+    const char *name,                   // 読み込むファイル名
+    float nz                            // 法線の z 軸の長さ
+    );
 
   /*
-  ** 三角形分割された OBJ ファイルを読み込む
+  ** 三角形分割された OBJ ファイルを読み込む (Elements 形式)
   */
-  extern bool loadObj(const char *name, GLuint &nv, GLfloat (*&vert)[3], GLfloat (*&norm)[3], GLuint &nf, GLuint (*&face)[3], bool normalize);
+  extern bool loadObj(                  // 読み込みできたら true
+    const char *name,                   // 読み込むファイル名
+    GLuint &nv,                         // 読み込んだデータの頂点数
+    GLfloat (*&vert)[3],                // 読み込んだデータの頂点位置
+    GLfloat (*&norm)[3],                // 読み込んだデータの頂点法線
+    GLuint &nf,                         // 読み込んだデータの三角形数
+    GLuint (*&face)[3],                 // 読み込んだデータの三角形の頂点インデックス
+    bool normalize                      // true なら読み込んだデータの大きさを正規化する
+    );
 
   /*
-  ** 三角形分割された OBJ ファイルと MTL ファイルを読み込む
+  ** 三角形分割された OBJ ファイルと MTL ファイルを読み込む (Arrays 形式)
   */
-  extern bool loadObj(const char *name, GLuint &ng, GLuint (*&group)[2], GLfloat (*&ka)[4], GLfloat (*&kd)[4], GLfloat (*&ks)[4], GLfloat *&kshi, GLuint &nv, GLfloat (*&vert)[3], GLfloat (*&norm)[3], bool normalize);
+  extern bool loadObj(                  // 読み込みできたら true
+    const char *name,                   // 読み込むファイル名
+    GLuint &ng,                         // 読み込んだデータのポリゴングループ数
+    GLuint (*&group)[2],                // 読み込んだデータのポリゴングループの最初のポリゴンのインデックスとポリゴン数
+    GLfloat (*&ka)[4],                  // 読み込んだっデータのポリゴングループごとの環境光に対する反射係数
+    GLfloat (*&kd)[4],                  // 読み込んだっデータのポリゴングループごとの拡散反射係数
+    GLfloat (*&ks)[4],                  // 読み込んだっデータのポリゴングループごとの鏡面反射係数
+    GLfloat *&kshi,                     // 読み込んだっデータのポリゴングループごとの輝き係数
+    GLuint &nv,                         // 読み込んだデータの頂点数
+    GLfloat (*&vert)[3],                // 読み込んだデータの頂点位置
+    GLfloat (*&norm)[3],                // 読み込んだデータの頂点法線
+    bool normalize                      // true なら読み込んだデータの大きさを正規化する
+    );
 
   /*
   ** 基底クラス
