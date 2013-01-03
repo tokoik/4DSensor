@@ -22,7 +22,6 @@ Debug/
 Release/
 ipch/
 Thumbs.db
-*.obj
 *.dll
 !freeglut.dll
 !glew32.dll
@@ -30,6 +29,7 @@ Thumbs.db
 *.lib
 !freeglut.lib
 !glew32.lib
+!GLFW.lib
 *.ncb
 *.suo
 *.vcproj.*.*.user
