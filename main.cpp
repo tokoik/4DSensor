@@ -1,3 +1,4 @@
+#include <windows.h>
 #include <cstdlib>
 #include <cstdarg>
 #include <cmath>
@@ -23,7 +24,15 @@ static GgMatrix mp;
 #define MESHHEIGHT 1.5f // メッシュの高さ
 #define MESHSLICES 640  // メッシュの幅方向の頂点数
 #define MESHSTACKS 480  // メッシュの高さ方向の頂点数
+#define MEMSIZE (MESHSLICES * MESHSTACKS * sizeof (float))
 static GgElements *mesh = 0;
+
+/*
+** 共有メモリ
+*/
+static const LPCTSTR strShareName = L"4DSENSOR_SHAREDMEM";
+static HANDLE hShare;
+static float *depth;
 
 /*
 ** 変位テクスチャ
@@ -210,6 +219,9 @@ static void leave(void)
 {
   delete mesh->getShader();
   delete mesh;
+
+  UnmapViewOfFile(depth);
+  CloseHandle(hShare);
 }
 
 /*
@@ -323,7 +335,7 @@ int main(int argc, const char * argv[])
   {
     // 初期化に失敗した
     std::cerr << "Can't initialize GLFW." << std::endl;
-    exit(EXIT_FAILURE);
+    return EXIT_FAILURE;
   }
 
   // OpenGL Version 3.1 を指定する
@@ -335,7 +347,7 @@ int main(int argc, const char * argv[])
   {
     // ウィンドウが開けなかった
     std::cerr << "Can't open GLFW window." << std::endl;
-    exit(EXIT_FAILURE);
+    return EXIT_FAILURE;
   }
 
   // 補助プログラムの初期化
@@ -361,8 +373,14 @@ int main(int argc, const char * argv[])
   // シェーダ
   DisplaceShader *displace = dynamic_cast<DisplaceShader *>(mesh->getShader());
 
-  // 変位テクスチャ
-  static GLfloat depth[MESHSLICES * MESHSTACKS];
+  // 共有メモリ
+  hShare = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, FILE_MAP_READ, 0, MEMSIZE, strShareName);
+  if(hShare == INVALID_HANDLE_VALUE)
+  {
+    std::cerr << "Can't get shared memory." << std::endl;
+    return EXIT_FAILURE;
+  }
+  depth = (GLfloat *)MapViewOfFile(hShare, FILE_MAP_READ, 0, 0, MEMSIZE);
   displace->setDepth(depth);
 
   // マウスボタンの状態
@@ -434,21 +452,6 @@ int main(int argc, const char * argv[])
       }
     }
 
-#if 1
-    // 変位マップを更新する
-    GLfloat phase = fmod((GLfloat)glfwGetTime(), 1.0f) * 6.2831853f;
-    for (GLuint j = 0; j < MESHSTACKS; ++j)
-    {
-      GLfloat y = ((GLfloat)j / (GLfloat)(MESHSTACKS - 1) - 0.5f) * MESHHEIGHT / MESHWIDTH;
-
-      for (GLuint i = 0; i < MESHSLICES; ++i)
-      {
-        GLfloat x = (GLfloat)i / (GLfloat)(MESHSLICES - 1) - 0.5f;
-        depth[MESHSLICES * j + i] = (cos(sqrt(x * x + y * y) * 31.41593f - phase) + 1.0f) * 0.1f;
-      }
-    }
-#endif
-
     // 画面クリア
     glClearColor(0.8f, 0.8f, 0.5f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -459,11 +462,6 @@ int main(int argc, const char * argv[])
 
     // ダブルバッファリング
     glfwSwapBuffers();
-
-#if 0
-    // 次のイベントを待つ
-    glfwWaitEvents();
-#endif
   }
 
   return EXIT_SUCCESS;
