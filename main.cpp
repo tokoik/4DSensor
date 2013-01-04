@@ -30,6 +30,7 @@ static GgElements *mesh = 0;
 /*
 ** 共有メモリ
 */
+static const LPCTSTR strMutexName = L"4DSENSOR_MUTEX";
 static const LPCTSTR strShareName = L"4DSENSOR_SHAREDMEM";
 static HANDLE hShare;
 static float *depth;
@@ -52,6 +53,9 @@ static float *depth;
 class DisplaceShader
   : public GgSimpleShader
 {
+  // 変位マップのミューテックスオブジェクト
+  HANDLE hMutex;
+
   // 変位マップのテクスチャ
   const GLfloat *depth;
 
@@ -82,7 +86,10 @@ class DisplaceShader
 public:
 
   // デストラクタ
-  virtual ~DisplaceShader(void) {}
+  virtual ~DisplaceShader(void)
+  {
+	  CloseHandle(hMutex);
+  }
 
   // コンストラクタ
   DisplaceShader(
@@ -109,6 +116,9 @@ public:
     // 画素の実空間における間隔の uniform 変数の場所を得る
     pitchLoc = glGetUniformLocation(program, "pitch");
 
+    // 変位マップのミューテックスオブジェクトを作成する
+    hMutex = CreateMutex(NULL, FALSE, strMutexName);
+
     // 変位マップのテクスチャメモリを準備する
     depth = 0;
     glGenTextures(1, &dmap);
@@ -133,7 +143,7 @@ public:
     pitch[1] = MESHHEIGHT / (GLfloat)MESHSTACKS;
   }
   DisplaceShader(const DisplaceShader &o)
-    : GgSimpleShader(o), dmap(o.dmap), dmapLoc(o.dmapLoc), stepLoc(o.stepLoc), pitchLoc(o.pitchLoc)
+    : GgSimpleShader(o), hMutex(o.hMutex), dmap(o.dmap), dmapLoc(o.dmapLoc), stepLoc(o.stepLoc), pitchLoc(o.pitchLoc)
   {
     scale[0] = o.scale[0];
     scale[1] = o.scale[1];
@@ -151,6 +161,8 @@ public:
     if (&o != this)
     {
       DisplaceShader::operator=(o);
+
+      hMutex = o.hMutex;
 
       dmap = o.dmap;
       dmapLoc = o.dmapLoc;
@@ -198,7 +210,16 @@ public:
 
     // 変位テクスチャを有効にする
     glBindTexture(GL_TEXTURE_2D, dmap);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MESHSLICES, MESHSTACKS, GL_RED, GL_FLOAT, depth);
+
+    // ミューテックスオブジェクトを獲得する
+    if (WaitForSingleObject(hMutex, 0) != WAIT_TIMEOUT)
+    {
+      // テクスチャメモリに変位テクスチャを転送する
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MESHSLICES, MESHSTACKS, GL_RED, GL_FLOAT, depth);
+
+      // ミューテックスオブジェクトを解放する
+      ReleaseMutex(hMutex);
+    }
   }
 
   // シェーダの使用終了
