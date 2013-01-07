@@ -7,6 +7,20 @@
 #include "gg.h"
 using namespace gg;
 
+#define STEREO
+#ifdef STEREO
+/*
+** マスク用の変数の宣言
+*/
+static int emask[32]; /* 偶数番目のライン用マスク */
+static int omask[32]; /* 奇数番目のライン用マスク */
+#define WINDOWW 1680
+#define WINDOWH 1050
+#define SCREENW ((GLfloat)(WINDOWW / 3) * 0.0001f)
+#define SCREENH ((GLfloat)(WINDOWH / 3) * 0.0001f)
+#define PARALLAX 0.01f
+#endif
+
 /*
 ** トラックボール処理
 */
@@ -45,6 +59,12 @@ static float *depth;
 ** 視点の位置
 */
 #define DISTANCE 3.0f
+
+/*
+** 深度の範囲
+*/
+#define ZNEAR 0.1f
+#define ZFAR 10.0f
 
 /*
 ** シェーダ
@@ -327,6 +347,15 @@ static void init(void)
   glDisable(GL_CULL_FACE);
   glEnable(GL_DEPTH_TEST);
   
+#ifdef STEREO
+  // 立体視（インターレース方式）のマスクを作る
+  for (int i = 0; i < 32; ++i)
+    emask[i] = ~(omask[i] = -(i & 1));
+  
+  // 描画するポリゴンにマスクをかける
+  glEnable(GL_POLYGON_STIPPLE);
+#endif
+
   // 後始末の予約
   atexit(leave);
 }
@@ -340,7 +369,7 @@ static void GLFWCALL resize(int w, int h)
   glViewport(0, 0, w, h);
   
   // 投影変換行列
-  mp.loadPerspective(0.6f, (GLfloat)w / (GLfloat)h, 0.1f, 10.0f);
+  mp.loadPerspective(0.6f, (GLfloat)w / (GLfloat)h, ZNEAR, ZFAR);
 
   // トラックボールする範囲
   tb.region(w, h);
@@ -364,12 +393,19 @@ int main(int argc, const char * argv[])
   glfwOpenWindowHint(GLFW_OPENGL_VERSION_MINOR, 1);
 
   // GLFW のウィンドウを開く
-  if (!glfwOpenWindow(0, 0, 0, 0, 0, 0, 0, 0, GLFW_WINDOW))
+#ifdef STEREO
+  if (!glfwOpenWindow(WINDOWW, WINDOWH, 8, 8, 8, 8, 8, 24, GLFW_FULLSCREEN))
+#else
+  if (!glfwOpenWindow(0, 0, 8, 8, 8, 8, 8, 24, GLFW_WINDOW))
+#endif
   {
     // ウィンドウが開けなかった
     std::cerr << "Can't open GLFW window." << std::endl;
     return EXIT_FAILURE;
   }
+#ifdef STEREO
+  glfwEnable(GLFW_MOUSE_CURSOR);
+#endif
 
   // 補助プログラムの初期化
   ggInit();
@@ -384,7 +420,7 @@ int main(int argc, const char * argv[])
 
   // 視野変換行列
   GgMatrix mv;
-  mv.loadLookat(0.0f, 0.0f, DISTANCE, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+  mv.loadTranslate(0.0f, 0.0f, -DISTANCE);
   
   // スケーリング
   GgMatrix ms;
@@ -417,9 +453,6 @@ int main(int argc, const char * argv[])
   int x0, y0;
   glfwGetMousePos(&x0, &y0);
 
-  // タイマーの初期化
-  glfwSetTime(0.0);
-
   // 図形を表示する
   while (glfwGetWindowParam(GLFW_OPENED) && !glfwGetKey(GLFW_KEY_ESC))
   {
@@ -428,7 +461,7 @@ int main(int argc, const char * argv[])
     glfwGetMousePos(&x1, &y1);
 
     // マウスホイールの値
-    GLfloat z = (GLfloat)glfwGetMouseWheel() * 0.2f;
+    GLfloat z = (GLfloat)glfwGetMouseWheel() * 0.01f + ZNEAR;
 
     // ウィンドウのサイズ
     int w, h;
@@ -443,7 +476,7 @@ int main(int argc, const char * argv[])
     }
     // 変換行列に平行移動量を設定
     GgMatrix mt;
-    mt.loadTranslate(x, y, z);
+    mt.loadTranslate(x * 0.2f / z, y * 0.2f / z, 0.0f);
     // マウスの現フレームでの位置を保存
     x0 = x1;
     y0 = y1;
@@ -477,9 +510,24 @@ int main(int argc, const char * argv[])
     glClearColor(0.8f, 0.8f, 0.5f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+#ifdef STEREO
+    // 左目は偶数番目の走査線だけに描画する
+    glPolygonStipple((GLubyte *)emask);
+    mp.loadFrustum(-SCREENW + PARALLAX * z / DISTANCE, SCREENW, -SCREENH, SCREENH, z, ZFAR);
+    mt.translate(-PARALLAX, 0.0f, 0.0f);
+    displace->loadMatrix(mp, mv * mt * tb.get() * ms);
+    mesh->draw();
+    // 右目は奇数番目の走査線だけに描画する
+    glPolygonStipple((GLubyte *)omask);
+    mp.loadFrustum(-SCREENW - PARALLAX * z / DISTANCE, SCREENW, -SCREENH, SCREENH, z, ZFAR);
+    mt.translate( PARALLAX, 0.0f, 0.0f);
+    displace->loadMatrix(mp, mv * mt * tb.get() * ms);
+    mesh->draw();
+#else
     // カラーバッファへのレンダリング
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
+#endif
 
     // ダブルバッファリング
     glfwSwapBuffers();
