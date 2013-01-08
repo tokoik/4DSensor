@@ -7,7 +7,7 @@
 #include "gg.h"
 using namespace gg;
 
-#define STEREO
+#undef STEREO
 #ifdef STEREO
 /*
 ** マスク用の変数の宣言
@@ -18,7 +18,7 @@ static int omask[32]; /* 奇数番目のライン用マスク */
 #define WINDOWH 1050
 #define SCREENW ((GLfloat)(WINDOWW / 3) * 0.0001f)
 #define SCREENH ((GLfloat)(WINDOWH / 3) * 0.0001f)
-#define PARALLAX 0.01f
+#define PARALLAX 0.02f
 #endif
 
 /*
@@ -65,6 +65,11 @@ static float *depth;
 */
 #define ZNEAR 0.1f
 #define ZFAR 10.0f
+
+/*
+** 回転の周期（秒）
+*/
+#define CYCLE 10.0
 
 /*
 ** シェーダ
@@ -335,8 +340,8 @@ static void init(void)
   displace->setLightSpecular(1.0f, 1.0f, 1.0f);
 
   // 材質
-  displace->setMaterialAmbient(0.2f, 0.3f, 0.6f);
-  displace->setMaterialDiffuse(0.2f, 0.3f, 0.6f);
+  displace->setMaterialAmbient(0.7f, 0.7f, 0.7f);
+  displace->setMaterialDiffuse(0.7f, 0.7f, 0.7f);
   displace->setMaterialSpecular(0.3f, 0.3f, 0.3f);
   displace->setMaterialShininess(60.0f);
 
@@ -344,6 +349,7 @@ static void init(void)
   mesh->attachShader(displace);
   
   // 初期設定
+  glClearColor(0.3f, 0.5f, 0.8f, 0.0f);
   glDisable(GL_CULL_FACE);
   glEnable(GL_DEPTH_TEST);
   
@@ -422,11 +428,6 @@ int main(int argc, const char * argv[])
   GgMatrix mv;
   mv.loadTranslate(0.0f, 0.0f, -DISTANCE);
   
-  // スケーリング
-  GgMatrix ms;
-  ms.loadScale(MESHWIDTH, MESHHEIGHT, 1.0f);
-  ms.translate(-0.5f, -0.5f, 0.0f);
-  
   // シェーダ
   DisplaceShader *displace = dynamic_cast<DisplaceShader *>(mesh->getShader());
 
@@ -440,49 +441,66 @@ int main(int argc, const char * argv[])
   depth = (GLfloat *)MapViewOfFile(hShare, FILE_MAP_READ, 0, 0, MEMSIZE);
   displace->setDepth(depth);
 
-  // マウスボタンの状態
+  // マウスボタンの状態のリセット
+  bool mouse_l = false;
   bool mouse_r = false;
 
-  // ドラッグ位置
+  // ドラッグ位置のリセット
   GLfloat x = 0.0f, y = 0.0f;
 
   // マウスホイールの値のリセット
   glfwSetMouseWheel(0);
 
-  // マウス位置の初期値
-  int x0, y0;
-  glfwGetMousePos(&x0, &y0);
-
   // 図形を表示する
   while (glfwGetWindowParam(GLFW_OPENED) && !glfwGetKey(GLFW_KEY_ESC))
   {
-    // マウスの現在位置
+    // マウスの現在位置を取得する
     int x1, y1;
     glfwGetMousePos(&x1, &y1);
 
-    // マウスホイールの値
-    GLfloat z = (GLfloat)glfwGetMouseWheel() * 0.01f + ZNEAR;
-
-    // ウィンドウのサイズ
-    int w, h;
-    glfwGetWindowSize(&w, &h);
+    // マウスホイールの値を取得する
+    GLfloat z = (GLfloat)glfwGetMouseWheel() * 0.1f;
 
     // 左マウスボタン操作
-    if (glfwGetMouseButton(GLFW_MOUSE_BUTTON_LEFT))
+    if (glfwGetMouseButton(GLFW_MOUSE_BUTTON_LEFT) != GLFW_RELEASE)
     {
-      // マウスの前フレームの位置からの増分をドラッグ位置に加算
-      x += 2.0f * (GLfloat)(x1 - x0) / (GLfloat)w;
-      y -= 2.0f * (GLfloat)(y1 - y0) / (GLfloat)h;
+      int x0, y0;
+
+      if (mouse_l)
+      {
+        // 左ボタンドラッグ
+        if (z > -ZFAR)
+        {
+          // ウィンドウのサイズを取得する
+          int w, h;
+          glfwGetWindowSize(&w, &h);
+
+          // マウスの移動量からオブジェクトの平行移動量を求める
+          x += 2.0f * ZFAR * (GLfloat)(x1 - x0) / ((GLfloat)w * (z + ZFAR));
+          y -= 2.0f * ZFAR * (GLfloat)(y1 - y0) / ((GLfloat)h * (z + ZFAR));
+        }
+        // 現在のマウス位置を保存しておく
+        x0 = x1;
+        y0 = y1;
+      }
+      else
+      {
+        // 左ボタン押下
+        glfwGetMousePos(&x0, &y0);
+        mouse_l = true;
+      }
     }
+    else
+    {
+      mouse_l = false;
+    }
+
     // 変換行列に平行移動量を設定
     GgMatrix mt;
-    mt.loadTranslate(x * 0.2f / z, y * 0.2f / z, 0.0f);
-    // マウスの現フレームでの位置を保存
-    x0 = x1;
-    y0 = y1;
+    mt.loadTranslate(x, y, z);
 
     // 右マウスボタン操作
-    if (glfwGetMouseButton(GLFW_MOUSE_BUTTON_RIGHT))
+    if (glfwGetMouseButton(GLFW_MOUSE_BUTTON_RIGHT) != GLFW_RELEASE)
     {
       if (mouse_r)
       {
@@ -506,20 +524,32 @@ int main(int argc, const char * argv[])
       }
     }
 
+    // 現在時刻を回転角に換算
+    double t = glfwGetTime();
+    t /= CYCLE;
+    t -= floor(t);
+
+    // スケーリングと回転
+    GgMatrix ms;
+    ms.loadRotateZ((GLfloat)t * 6.283185f);
+    ms.scale(MESHWIDTH, MESHHEIGHT, 1.0f);
+    ms.translate(-0.5f, -0.5f, 0.0f);
+
     // 画面クリア
-    glClearColor(0.8f, 0.8f, 0.5f, 0.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 #ifdef STEREO
+    // スクリーンのオフセット量
+    GLfloat offset = 0.1f * PARALLAX * z / DISTANCE;
     // 左目は偶数番目の走査線だけに描画する
     glPolygonStipple((GLubyte *)emask);
-    mp.loadFrustum(-SCREENW + PARALLAX * z / DISTANCE, SCREENW, -SCREENH, SCREENH, z, ZFAR);
+    mp.loadFrustum(-SCREENW + offset, SCREENW + offset, -SCREENH, SCREENH, ZNEAR, ZFAR);
     mt.translate(-PARALLAX, 0.0f, 0.0f);
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
     // 右目は奇数番目の走査線だけに描画する
     glPolygonStipple((GLubyte *)omask);
-    mp.loadFrustum(-SCREENW - PARALLAX * z / DISTANCE, SCREENW, -SCREENH, SCREENH, z, ZFAR);
+    mp.loadFrustum(-SCREENW - offset, SCREENW - offset, -SCREENH, SCREENH, ZNEAR, ZFAR);
     mt.translate( PARALLAX, 0.0f, 0.0f);
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
