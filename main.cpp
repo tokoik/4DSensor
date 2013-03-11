@@ -7,7 +7,7 @@
 #include "gg.h"
 using namespace gg;
 
-#undef STEREO
+#define STEREO
 #ifdef STEREO
 /*
 ** マスク用の変数の宣言
@@ -18,7 +18,8 @@ static int omask[32]; /* 奇数番目のライン用マスク */
 #define WINDOWH 1050
 #define SCREENW ((GLfloat)(WINDOWW / 3) * 0.0001f)
 #define SCREENH ((GLfloat)(WINDOWH / 3) * 0.0001f)
-#define PARALLAX 0.02f
+static float parallax = 0.02f;
+#define PARALLAXSTEP 0.001f
 #endif
 
 /*
@@ -446,13 +447,14 @@ int main(int argc, const char * argv[])
   bool mouse_r = false;
 
   // ドラッグ位置のリセット
-  GLfloat x = 0.0f, y = 0.0f;
+  GLfloat x = 0.0f;
+  GLfloat y = 0.0f;
 
   // マウスホイールの値のリセット
   glfwSetMouseWheel(0);
 
   // 図形を表示する
-  while (glfwGetWindowParam(GLFW_OPENED) && !glfwGetKey(GLFW_KEY_ESC))
+  while (glfwGetWindowParam(GLFW_OPENED) != GL_FALSE && glfwGetKey(GLFW_KEY_ESC) == GLFW_RELEASE)
   {
     // マウスの現在位置を取得する
     int x1, y1;
@@ -524,6 +526,20 @@ int main(int argc, const char * argv[])
       }
     }
 
+#ifdef STEREO
+    // 上矢印キー操作
+    if (glfwGetKey(GLFW_KEY_UP) != GLFW_RELEASE)
+    {
+      parallax += PARALLAXSTEP;
+    }
+
+    // 下矢印キー操作
+    if (glfwGetKey(GLFW_KEY_DOWN) != GLFW_RELEASE)
+    {
+      parallax -= PARALLAXSTEP;
+    }
+#endif
+
     // 現在時刻を回転角に換算
     double t = glfwGetTime();
     t /= CYCLE;
@@ -540,17 +556,17 @@ int main(int argc, const char * argv[])
 
 #ifdef STEREO
     // スクリーンのオフセット量
-    GLfloat offset = 0.1f * PARALLAX * z / DISTANCE;
+    GLfloat offset = 0.1f * parallax * z / DISTANCE;
     // 左目は偶数番目の走査線だけに描画する
     glPolygonStipple((GLubyte *)emask);
     mp.loadFrustum(-SCREENW + offset, SCREENW + offset, -SCREENH, SCREENH, ZNEAR, ZFAR);
-    mt.translate(-PARALLAX, 0.0f, 0.0f);
+    mt.translate(-parallax, 0.0f, 0.0f);
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
     // 右目は奇数番目の走査線だけに描画する
     glPolygonStipple((GLubyte *)omask);
     mp.loadFrustum(-SCREENW - offset, SCREENW - offset, -SCREENH, SCREENH, ZNEAR, ZFAR);
-    mt.translate( PARALLAX, 0.0f, 0.0f);
+    mt.translate( parallax, 0.0f, 0.0f);
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
 #else
