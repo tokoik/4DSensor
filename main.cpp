@@ -14,8 +14,8 @@ using namespace gg;
 */
 static int emask[32]; /* 偶数番目のライン用マスク */
 static int omask[32]; /* 奇数番目のライン用マスク */
-#define WINDOWW 1680
-#define WINDOWH 1050
+#define WINDOWW 1920
+#define WINDOWH 1080
 #define SCREENW ((GLfloat)(WINDOWW / 3) * 0.0001f)
 #define SCREENH ((GLfloat)(WINDOWH / 3) * 0.0001f)
 static float parallax = 0.02f;
@@ -453,6 +453,10 @@ int main(int argc, const char * argv[])
   // マウスホイールの値のリセット
   glfwSetMouseWheel(0);
 
+  // マウスの現在位置を取得する
+  int x0, y0;
+  glfwGetMousePos(&x0, &y0);
+
   // 図形を表示する
   while (glfwGetWindowParam(GLFW_OPENED) != GL_FALSE && glfwGetKey(GLFW_KEY_ESC) == GLFW_RELEASE)
   {
@@ -466,8 +470,6 @@ int main(int argc, const char * argv[])
     // 左マウスボタン操作
     if (glfwGetMouseButton(GLFW_MOUSE_BUTTON_LEFT) != GLFW_RELEASE)
     {
-      int x0, y0;
-
       if (mouse_l)
       {
         // 左ボタンドラッグ
