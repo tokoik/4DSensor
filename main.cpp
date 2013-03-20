@@ -433,7 +433,7 @@ int main(int argc, const char * argv[])
   DisplaceShader *displace = dynamic_cast<DisplaceShader *>(mesh->getShader());
 
   // ã§óLÉÅÉÇÉä
-  hShare = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, FILE_MAP_READ, 0, MEMSIZE, strShareName);
+  hShare = CreateFileMapping(INVALID_HANDLE_VALUE, NULL, PAGE_READONLY, 0, MEMSIZE, strShareName);
   if(hShare == INVALID_HANDLE_VALUE)
   {
     std::cerr << "Can't get shared memory." << std::endl;
