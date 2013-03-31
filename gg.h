@@ -88,9 +88,20 @@ namespace gg
     );
 
   /*
+  ** 配列の内容を TGA ファイルに保存
+  */
+  bool ggSaveTga(                       // 保存できたら true
+    GLsizei sx,                         // 配列の行方向の大きさ
+    GLsizei sy,                         // 配列の列方向の大きさ
+    unsigned int depth,                 // 配列の要素のバイト数
+    const GLubyte *buffer,              // 保存する配列
+    const char *name                    // 保存するファイル名
+    );
+
+  /*
   ** カラーバッファの内容を TGA ファイルに保存
   */
-  extern bool ggSaveColor(              // 読み込みできたら true
+  extern bool ggSaveColor(              // 保存できたら true
     const char *name                    // 保存するファイル名
     );
 

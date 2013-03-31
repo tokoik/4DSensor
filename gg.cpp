@@ -133,6 +133,67 @@ void gg::ggFBOError(const char *msg)
 }
 
 /*
+** 配列の内容を TGA ファイルに保存
+*/
+bool gg::ggSaveTga(GLsizei sx, GLsizei sy, unsigned int depth, const GLubyte *buffer, const char *name)
+{
+  // ファイルを開く
+  std::ofstream file(name, std::ios::binary);
+  if (file.fail())
+  {
+    // 開けなかった
+    std::cerr << "Waring: Can't open file: " << name << std::endl;
+    return false;
+  }
+
+  // ヘッダの書き込み
+  const unsigned char header[18] =
+  {
+    0,          // ID length
+    0,          // Color map type (none)
+    (depth == 3) ? 2 : 3, // Image Type (2:RGB, 3:Grayscale)
+    0, 0,       // Offset into the color map table
+    0, 0,       // Number of color map entries
+    0,          // Number of a color map entry bits per pixel
+    0, 0,       // Horizontal image position
+    0, 0,       // Vertical image position
+    static_cast<unsigned char>(sx & 0xff),
+    static_cast<unsigned char>(sx >> 8),
+    static_cast<unsigned char>(sy & 0xff),
+    static_cast<unsigned char>(sy >> 8),
+    8 * depth,  // Pixel depth (bits per pixel)
+    0           // Image descriptor
+  };
+  file.write(reinterpret_cast<const char *>(header), sizeof header);
+  if (file.bad())
+  {
+    // ヘッダの書き込みに失敗した
+    std::cerr << "Waring: Can't write file header: " << name << std::endl;
+    file.close();
+    return 0;
+  }
+
+  // データの書き込み
+  file.write(reinterpret_cast<const char *>(buffer), sx * sy * depth);
+
+  // フッタの書き込み
+  static const char footer[] = "\0\0\0\0\0\0\0\0TRUEVISION-XFILE.";
+  file.write(footer, sizeof footer);
+
+  // 書き込みチェック
+  if (file.bad())
+  {
+    // 書き込みに失敗した
+    std::cerr << "Waring: Can't write image data: " << name << std::endl;
+  }
+
+  // ファイルを閉じる
+  file.close();
+
+  return true;
+}
+
+/*
 ** カラーバッファの内容を TGA ファイルに保存
 */
 bool gg::ggSaveColor(const char *name)
@@ -150,73 +211,25 @@ bool gg::ggSaveColor(const char *name)
   }
   catch (std::bad_alloc e)
   {
+    // メモリ確保に失敗した
+    std::cerr << "Waring: Can't allocate memory to write file: " << name << std::endl;
     return false;
   }
 
   // 画面表示の完了を待つ
   glFinish();
 
-  // デプスバッファの読み込み
+  // カラーバッファの読み込み
   glReadPixels(viewport[0], viewport[1], viewport[2], viewport[3],
     GL_BGR, GL_UNSIGNED_BYTE, buffer);
-    
-  // ファイルを開く
-  std::ofstream file(name, std::ios::binary);
-  if (file.fail())
-  {
-    // 開けなかった
-    std::cerr << "Waring: Can't open file: " << name << std::endl;
-    return false;
-  }
 
-  // ヘッダの書き込み
-  unsigned char header[18] =
-  {
-    0,      // ID length
-    0,      // Color map type (none)
-    2,      // Image Type (uncompressed true color)
-    0, 0,   // Offset into the color map table
-    0, 0,   // Number of color map entries
-    0,      // Number of a color map entry bits per pixel
-    0, 0,   // Horizontal image position
-    0, 0,   // Vertical image position
-    static_cast<unsigned char>(viewport[2] & 0xff),
-    static_cast<unsigned char>(viewport[2] >> 8),
-    static_cast<unsigned char>(viewport[3] & 0xff),
-    static_cast<unsigned char>(viewport[3] >> 8),
-    24,     // Pixel depth (bits per pixel)
-    0       // Image descriptor
-  };
-  file.write(reinterpret_cast<char *>(header), sizeof header);
-  if (file.bad())
-  {
-    // ヘッダの書き込みに失敗した
-    std::cerr << "Waring: Can't write file header: " << name << std::endl;
-    file.close();
-    return 0;
-  }
-
-  // データの書き込み
-  file.write(reinterpret_cast<char *>(buffer), size);
-
-  // フッタの書き込み
-  static const char footer[] = "\0\0\0\0\0\0\0\0TRUEVISION-XFILE.";
-  file.write(footer, sizeof footer);
-
-  // 書き込みチェック
-  if (file.bad())
-  {
-    // 書き込みに失敗した
-    std::cerr << "Waring: Can't write image data: " << name << std::endl;
-  }
-
-  // ファイルを閉じる
-  file.close();
+  // 読み込んだデータをファイルに書き込む
+  bool ret = ggSaveTga(viewport[2], viewport[3], 3, buffer, name);
 
   // メモリの解放
   delete[] buffer;
   
-  return true;
+  return ret;
 }
 
 /*
@@ -237,6 +250,8 @@ bool gg::ggSaveDepth(const char *name)
   }
   catch (std::bad_alloc e)
   {
+    // メモリ確保に失敗した
+    std::cerr << "Waring: Can't allocate memory to write file: " << name << std::endl;
     return false;
   }
 
@@ -247,63 +262,13 @@ bool gg::ggSaveDepth(const char *name)
   glReadPixels(viewport[0], viewport[1], viewport[2], viewport[3],
     GL_DEPTH_COMPONENT, GL_UNSIGNED_BYTE, buffer);
     
-  // ファイルを開く
-  std::ofstream file(name, std::ios::binary);
-  if (file.fail())
-  {
-    // 開けなかった
-    std::cerr << "Waring: Can't open file: " << name << std::endl;
-    return false;
-  }
-
-  // ヘッダの書き込み
-  unsigned char header[18] =
-  {
-    0,      // ID length
-    0,      // Color map type (none)
-    3,      // Image Type (uncompressed rayscale)
-    0, 0,   // Offset into the color map table
-    0, 0,   // Number of color map entries
-    0,      // Number of a color map entry bits per pixel
-    0, 0,   // Horizontal image position
-    0, 0,   // Vertical image position
-    static_cast<unsigned char>(viewport[2] & 0xff),
-    static_cast<unsigned char>(viewport[2] >> 8),
-    static_cast<unsigned char>(viewport[3] & 0xff),
-    static_cast<unsigned char>(viewport[3] >> 8),
-    8,      // Pixel depth (bits per pixel)
-    0       // Image descriptor
-  };
-  file.write(reinterpret_cast<char *>(header), sizeof header);
-  if (file.bad())
-  {
-    // ヘッダの書き込みに失敗した
-    std::cerr << "Waring: Can't write file header: " << name << std::endl;
-    file.close();
-    return 0;
-  }
-
-  // データの書き込み
-  file.write(reinterpret_cast<char *>(buffer), size);
-
-  // フッタの書き込み
-  static const char footer[] = "\0\0\0\0\0\0\0\0TRUEVISION-XFILE.";
-  file.write(footer, sizeof footer);
-
-  // 書き込みチェック
-  if (file.bad())
-  {
-    // 書き込みに失敗した
-    std::cerr << "Waring: Can't write image data: " << name << std::endl;
-  }
-
-  // ファイルを閉じる
-  file.close();
+  // 読み込んだデータをファイルに書き込む
+  bool ret = ggSaveTga(viewport[2], viewport[3], 1, buffer, name);
 
   // メモリの解放
   delete[] buffer;
   
-  return true;
+  return ret;
 }
 
 /*
@@ -369,7 +334,7 @@ GLubyte *gg::ggLoadTga(const char *name, GLsizei &width, GLsizei &height, GLenum
   catch (std::bad_alloc e)
   {
     // メモリが足らなかった
-    std::cerr << "Waring: Too large data: " << name << std::endl;
+    std::cerr << "Waring: Too large file: " << name << std::endl;
     file.close();
     return 0;
   }
@@ -627,7 +592,7 @@ bool gg::ggLoadObj(const char *name, GLuint &nv, GLfloat (*&vert)[3], GLfloat (*
     scale = sx;
     if (sy > scale) scale = sy;
     if (sz > scale) scale = sz;
-    scale = (scale != 0.0f) ? 1.0f / scale : 1.0f;
+    scale = (scale != 0.0f) ? 2.0f / scale : 1.0f;
     cx = (xmax + xmin) * 0.5f;
     cy = (ymax + ymin) * 0.5f;
     cz = (zmax + zmin) * 0.5f;
@@ -1083,7 +1048,7 @@ bool gg::ggLoadObj(const char *name, GLuint &ng, GLuint (*&group)[2],
     scale = sx;
     if (sy > scale) scale = sy;
     if (sz > scale) scale = sz;
-    scale = (scale != 0.0f) ? 1.0f / scale : 1.0f;
+    scale = (scale != 0.0f) ? 2.0f / scale : 1.0f;
     cx = (xmax + xmin) * 0.5f;
     cy = (ymax + ymin) * 0.5f;
     cz = (zmax + zmin) * 0.5f;
