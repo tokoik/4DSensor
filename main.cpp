@@ -7,18 +7,15 @@
 #include "gg.h"
 using namespace gg;
 
-#define STEREO
-#ifdef STEREO
+#define STEREO 1
+#if STEREO
 /*
 ** マスク用の変数の宣言
 */
-static int emask[32]; /* 偶数番目のライン用マスク */
-static int omask[32]; /* 奇数番目のライン用マスク */
-#define WINDOWW 1920
-#define WINDOWH 1080
-#define SCREENW ((GLfloat)(WINDOWW / 3) * 0.0001f)
-#define SCREENH ((GLfloat)(WINDOWH / 3) * 0.0001f)
-static float parallax = 0.02f;
+static int emask[32];   // 偶数番目のライン用マスク
+static int omask[32];   // 奇数番目のライン用マスク
+static GLfloat parallax = 0.02f;
+#define WINDOWSCALE 0.00003f
 #define PARALLAXSTEP 0.001f
 #endif
 
@@ -354,7 +351,7 @@ static void init(void)
   glDisable(GL_CULL_FACE);
   glEnable(GL_DEPTH_TEST);
   
-#ifdef STEREO
+#if STEREO
   // 立体視（インターレース方式）のマスクを作る
   for (int i = 0; i < 32; ++i)
     emask[i] = ~(omask[i] = -(i & 1));
@@ -400,27 +397,31 @@ int main(int argc, const char * argv[])
   glfwOpenWindowHint(GLFW_OPENGL_VERSION_MINOR, 1);
 
   // GLFW のウィンドウを開く
-#ifdef STEREO
-  if (!glfwOpenWindow(WINDOWW, WINDOWH, 8, 8, 8, 8, 8, 24, GLFW_FULLSCREEN))
+#if STEREO
+  GLFWvidmode m;
+  glfwGetDesktopMode(&m);
+  GLfloat screenw = (GLfloat)m.Width * WINDOWSCALE;
+  GLfloat screenh = (GLfloat)m.Height * WINDOWSCALE;
+  if (!glfwOpenWindow(m.Width, m.Height, m.RedBits, m.GreenBits, m.BlueBits, 8, 24, 8, GLFW_FULLSCREEN))
 #else
-  if (!glfwOpenWindow(0, 0, 8, 8, 8, 8, 8, 24, GLFW_WINDOW))
+  if (!glfwOpenWindow(0, 0, 8, 8, 8, 8, 24, 8, GLFW_WINDOW))
 #endif
   {
     // ウィンドウが開けなかった
     std::cerr << "Can't open GLFW window." << std::endl;
     return EXIT_FAILURE;
   }
-#ifdef STEREO
+#if STEREO
   glfwEnable(GLFW_MOUSE_CURSOR);
 #endif
-
-  // 補助プログラムの初期化
-  ggInit();
 
   // 開いたウィンドウに対する設定
   glfwSwapInterval(1);
   glfwSetWindowTitle("4D Sensor Sample");
   glfwSetWindowSizeCallback(resize);
+
+  // 補助プログラムの初期化
+  ggInit();
 
   // OpenGL の初期設定
   init();
@@ -528,7 +529,7 @@ int main(int argc, const char * argv[])
       }
     }
 
-#ifdef STEREO
+#if STEREO
     // 上矢印キー操作
     if (glfwGetKey(GLFW_KEY_UP) != GLFW_RELEASE)
     {
@@ -556,18 +557,18 @@ int main(int argc, const char * argv[])
     // 画面クリア
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-#ifdef STEREO
+#if STEREO
     // スクリーンのオフセット量
     GLfloat offset = 0.1f * parallax * z / DISTANCE;
     // 左目は偶数番目の走査線だけに描画する
     glPolygonStipple((GLubyte *)emask);
-    mp.loadFrustum(-SCREENW + offset, SCREENW + offset, -SCREENH, SCREENH, ZNEAR, ZFAR);
+    mp.loadFrustum(-screenw + offset, screenw + offset, -screenh, screenh, ZNEAR, ZFAR);
     mt.translate(-parallax, 0.0f, 0.0f);
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
     // 右目は奇数番目の走査線だけに描画する
     glPolygonStipple((GLubyte *)omask);
-    mp.loadFrustum(-SCREENW - offset, SCREENW - offset, -SCREENH, SCREENH, ZNEAR, ZFAR);
+    mp.loadFrustum(-screenw - offset, screenw - offset, -screenh, screenh, ZNEAR, ZFAR);
     mt.translate( parallax, 0.0f, 0.0f);
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
