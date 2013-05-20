@@ -58,8 +58,16 @@ void main(void)
   vec3 n = normalize((mg * vec4(cross(vx, vy), 0.0)).xyz);
   vec3 h = normalize(l - v);
 
+  // ‹^—ƒJƒ‰[ (z ‚ğ [0, 6] ‚Ì”ÍˆÍ‚É•ÏŠ·)
+  z *= 30.0;
+  vec4 c = vec4(
+    clamp(abs(z - 3.0) - 1.0, 0.0, 1.0),
+	clamp(2.0 - abs(z - 2.0), 0.0, 1.0),
+	clamp(2.0 - abs(z - 4.0), 0.0, 1.0),
+	1.0);
+
   // ‰A‰eŒvZ
-  idiff = max(dot(n, l), 0.0) * kdiff * ldiff;
+  idiff = max(dot(n, l), 0.0) * c * kdiff * ldiff;
   ispec = pow(max(dot(n, h), 0.0), kshi) * kspec * lspec;
   iamb = kamb * lamb;
   
