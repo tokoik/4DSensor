@@ -18,7 +18,7 @@ static int omask[32]; /* 奇数番目のライン用マスク */
 #define WINDOWH 1050
 #define SCREENW ((GLfloat)(WINDOWW / 3) * 0.0001f)
 #define SCREENH ((GLfloat)(WINDOWH / 3) * 0.0001f)
-#define PARALLAX 0.01f
+#define PARALLAX 0.02f
 #endif
 
 /*
@@ -461,7 +461,7 @@ int main(int argc, const char * argv[])
     glfwGetMousePos(&x1, &y1);
 
     // マウスホイールの値
-    GLfloat z = (GLfloat)glfwGetMouseWheel() * 0.01f + ZNEAR;
+    GLfloat z = (GLfloat)glfwGetMouseWheel() * 0.01f;
 
     // ウィンドウのサイズ
     int w, h;
@@ -476,7 +476,7 @@ int main(int argc, const char * argv[])
     }
     // 変換行列に平行移動量を設定
     GgMatrix mt;
-    mt.loadTranslate(x * 0.2f / z, y * 0.2f / z, 0.0f);
+    mt.loadTranslate(x / (z + 1.0f), y * (z + 1.0f), z);
     // マウスの現フレームでの位置を保存
     x0 = x1;
     y0 = y1;
@@ -511,15 +511,18 @@ int main(int argc, const char * argv[])
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 #ifdef STEREO
+    // スクリーンのオフセット量
+    std::cout << z << std::endl;
+    GLfloat offset = 0.1f * PARALLAX * z / DISTANCE;
     // 左目は偶数番目の走査線だけに描画する
     glPolygonStipple((GLubyte *)emask);
-    mp.loadFrustum(-SCREENW + PARALLAX * z / DISTANCE, SCREENW, -SCREENH, SCREENH, z, ZFAR);
+    mp.loadFrustum(-SCREENW + offset, SCREENW + offset, -SCREENH, SCREENH, ZNEAR, ZFAR);
     mt.translate(-PARALLAX, 0.0f, 0.0f);
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
     // 右目は奇数番目の走査線だけに描画する
     glPolygonStipple((GLubyte *)omask);
-    mp.loadFrustum(-SCREENW - PARALLAX * z / DISTANCE, SCREENW, -SCREENH, SCREENH, z, ZFAR);
+    mp.loadFrustum(-SCREENW - offset, SCREENW - offset, -SCREENH, SCREENH, ZNEAR, ZFAR);
     mt.translate( PARALLAX, 0.0f, 0.0f);
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
