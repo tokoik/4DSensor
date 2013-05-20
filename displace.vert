@@ -7,7 +7,7 @@ uniform sampler2D hmap;
 uniform vec2 scale;
 
 // テクスチャ座標の間隔
-uniform vec2 step;
+uniform vec2 psize;
 
 // 画素の実空間における間隔
 uniform vec2 pitch;
@@ -47,8 +47,8 @@ void main(void)
   float z = texture2D(hmap, t).r;
 
   // 法線
-  vec3 vx = vec3(pitch.x, 0.0, texture2D(hmap, t + vec2(step.x, 0.0f)).r - z);
-  vec3 vy = vec3(0.0, pitch.y, texture2D(hmap, t + vec2(0.0f, step.y)).r - z);
+  vec3 vx = vec3(pitch.x, 0.0, texture2D(hmap, t + vec2(psize.x, 0.0f)).r - z);
+  vec3 vy = vec3(0.0, pitch.y, texture2D(hmap, t + vec2(0.0f, psize.y)).r - z);
 
   // 陰影計算の準備
   vec4 q = vec4(pv.xy, pv.z + z, pv.w);
@@ -70,7 +70,7 @@ void main(void)
   idiff = max(dot(n, l), 0.0) * c * kdiff * ldiff;
   ispec = pow(max(dot(n, h), 0.0), kshi) * kspec * lspec;
   iamb = kamb * lamb;
-  
+
   // 頂点位置の算出
   gl_Position = mc * q;
 }

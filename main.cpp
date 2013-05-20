@@ -12,12 +12,16 @@ using namespace gg;
 /*
 ** マスク用の変数の宣言
 */
-static int emask[32];   // 偶数番目のライン用マスク
-static int omask[32];   // 奇数番目のライン用マスク
 static GLfloat parallax = 0.02f;
 #define WINDOWSCALE 0.00003f
 #define PARALLAXSTEP 0.001f
 #endif
+
+#define FBO 0
+#if FBO
+static int winW, winH;
+#endif
+
 
 /*
 ** トラックボール処理
@@ -52,6 +56,12 @@ static float *depth;
 */
 #define TEXWIDTH 1024
 #define TEXHEIGHT 512
+
+/*
+** フレームバッファオブジェクト
+*/
+#define FBOWIDTH 512
+#define FBOHEIGHT 512
 
 /*
 ** 視点の位置
@@ -95,10 +105,10 @@ class DisplaceShader
   GLint scaleLoc;
 
   // テクスチャ座標の間隔
-  GLfloat step[2];
+  GLfloat psize[2];
 
   // テクスチャ座標の間隔の uniform 変数の場所
-  GLint stepLoc;
+  GLint psizeLoc;
 
   // 画素の実空間における間隔
   GLfloat pitch[2];
@@ -111,7 +121,7 @@ public:
   // デストラクタ
   virtual ~DisplaceShader(void)
   {
-	  CloseHandle(hMutex);
+    CloseHandle(hMutex);
   }
 
   // コンストラクタ
@@ -134,7 +144,7 @@ public:
     scaleLoc = glGetUniformLocation(program, "scale");
 
     // テクスチャ座標の間隔の uniform 変数の場所を得る
-    stepLoc = glGetUniformLocation(program, "step");
+    psizeLoc = glGetUniformLocation(program, "psize");
 
     // 画素の実空間における間隔の uniform 変数の場所を得る
     pitchLoc = glGetUniformLocation(program, "pitch");
@@ -158,21 +168,21 @@ public:
     scale[1] = (GLfloat)MESHSTACKS / (GLfloat)TEXHEIGHT;
 
     // テクスチャ座標の間隔を求める
-    step[0] = 1.0f / (GLfloat)TEXWIDTH;
-    step[1] = 1.0f / (GLfloat)TEXHEIGHT;
+    psize[0] = 1.0f / (GLfloat)TEXWIDTH;
+    psize[1] = 1.0f / (GLfloat)TEXHEIGHT;
 
     // 画素の実空間における間隔を求める
     pitch[0] = MESHWIDTH / (GLfloat)MESHSLICES;
     pitch[1] = MESHHEIGHT / (GLfloat)MESHSTACKS;
   }
   DisplaceShader(const DisplaceShader &o)
-    : GgSimpleShader(o), hMutex(o.hMutex), dmap(o.dmap), dmapLoc(o.dmapLoc), stepLoc(o.stepLoc), pitchLoc(o.pitchLoc)
+    : GgSimpleShader(o), hMutex(o.hMutex), dmap(o.dmap), dmapLoc(o.dmapLoc), psizeLoc(o.psizeLoc), pitchLoc(o.pitchLoc)
   {
     scale[0] = o.scale[0];
     scale[1] = o.scale[1];
 
-    step[0] = o.step[0];
-    step[1] = o.step[1];
+    psize[0] = o.psize[0];
+    psize[1] = o.psize[1];
 
     pitch[0] = o.pitch[0];
     pitch[1] = o.pitch[1];
@@ -194,9 +204,9 @@ public:
       scale[1] = o.scale[1];
       scaleLoc = o.scaleLoc;
 
-      step[0] = o.step[0];
-      step[1] = o.step[1];
-      stepLoc = o.stepLoc;
+      psize[0] = o.psize[0];
+      psize[1] = o.psize[1];
+      psizeLoc = o.psizeLoc;
 
       pitch[0] = o.pitch[0];
       pitch[1] = o.pitch[1];
@@ -228,7 +238,7 @@ public:
     // uniform 変数を設定する
     glUniform1i(dmapLoc, 0);
     glUniform2fv(scaleLoc, 1, scale);
-    glUniform2fv(stepLoc, 1, step);
+    glUniform2fv(psizeLoc, 1, psize);
     glUniform2fv(pitchLoc, 1, pitch);
 
     // 変位テクスチャを有効にする
@@ -275,7 +285,7 @@ static void init(void)
 {
   // ゲームグラフィックス特論の都合にもとづく初期化
   ggInit();
-  
+
   // (0, 0)-(1, 1) の正方形を (MESHSLICES - 1) * (MESHSTACKS - 1) に分割したメッシュの作成
   GLuint nv = MESHSLICES * MESHSTACKS, nf = (MESHSLICES - 1) * (MESHSTACKS - 1) * 2;
   GLfloat (*vert)[3] = new GLfloat[nv][3];
@@ -345,20 +355,11 @@ static void init(void)
 
   // メッシュデータにシェーダを結合する
   mesh->attachShader(displace);
-  
+
   // 初期設定
   glClearColor(0.3f, 0.5f, 0.8f, 0.0f);
   glDisable(GL_CULL_FACE);
   glEnable(GL_DEPTH_TEST);
-  
-#if STEREO
-  // 立体視（インターレース方式）のマスクを作る
-  for (int i = 0; i < 32; ++i)
-    emask[i] = ~(omask[i] = -(i & 1));
-  
-  // 描画するポリゴンにマスクをかける
-  glEnable(GL_POLYGON_STIPPLE);
-#endif
 
   // 後始末の予約
   atexit(leave);
@@ -371,12 +372,18 @@ static void GLFWCALL resize(int w, int h)
 {
   // ウィンドウ全体に表示
   glViewport(0, 0, w, h);
-  
+
   // 投影変換行列
   mp.loadPerspective(0.6f, (GLfloat)w / (GLfloat)h, ZNEAR, ZFAR);
 
   // トラックボールする範囲
   tb.region(w, h);
+
+#if FBO
+  // フレームバッファオブジェクトを使うときはウィンドウサイズを保存しておく
+  winW = w;
+  winH = h;
+#endif
 }
 
 /*
@@ -411,9 +418,6 @@ int main(int argc, const char * argv[])
     std::cerr << "Can't open GLFW window." << std::endl;
     return EXIT_FAILURE;
   }
-#if STEREO
-  glfwEnable(GLFW_MOUSE_CURSOR);
-#endif
 
   // 開いたウィンドウに対する設定
   glfwSwapInterval(1);
@@ -426,10 +430,56 @@ int main(int argc, const char * argv[])
   // OpenGL の初期設定
   init();
 
+#if STEREO
+  // マウスカーソルを表示する
+  glfwEnable(GLFW_MOUSE_CURSOR);
+
+  // 立体視（インターレース方式）のマスクを作る
+  int emask[32];   // 偶数番目のライン用マスク
+  int omask[32];   // 奇数番目のライン用マスク
+  for (int i = 0; i < 32; ++i)
+    emask[i] = ~(omask[i] = -(i & 1));
+
+  // 描画するポリゴンにマスクをかける
+  glEnable(GL_POLYGON_STIPPLE);
+#endif
+
+#if FBO
+  // フレームバッファオブジェクト用のカラーテクスチャ
+  GLuint ctex;
+  glGenTextures(1, &ctex);
+  glBindTexture(GL_TEXTURE_2D, ctex);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, FBOWIDTH, FBOHEIGHT, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glBindTexture(GL_TEXTURE_2D, 0);
+
+  // フレームバッファオブジェクト用のデプステクスチャ
+  GLuint dtex;
+  glGenTextures(1, &dtex);
+  glBindTexture(GL_TEXTURE_2D, dtex);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, FBOWIDTH, FBOHEIGHT, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_BYTE, 0);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glBindTexture(GL_TEXTURE_2D, 0);
+
+  // フレームバッファオブジェクト
+  GLuint fbo;
+  glGenFramebuffers(1, &fbo);
+  glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ctex, 0);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, dtex, 0);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+#endif
+
   // 視野変換行列
   GgMatrix mv;
   mv.loadTranslate(0.0f, 0.0f, -DISTANCE);
-  
+
   // シェーダ
   DisplaceShader *displace = dynamic_cast<DisplaceShader *>(mesh->getShader());
 
@@ -562,6 +612,12 @@ int main(int argc, const char * argv[])
     ms.scale(MESHWIDTH, MESHHEIGHT, 1.0f);
     ms.translate(-0.5f, -0.5f, 0.0f);
 
+#if FBO
+    // フレームバッファオブジェクトへの描画開始
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, FBOWIDTH, FBOHEIGHT);
+#endif
+
     // 画面クリア
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -570,13 +626,13 @@ int main(int argc, const char * argv[])
     GLfloat offset = ZNEAR * parallax * z / DISTANCE;
     // 左目は偶数番目の走査線だけに描画する
     glPolygonStipple((GLubyte *)emask);
-    mp.loadFrustum(-screenw + offset, screenw + offset, -screenh, screenh, ZNEAR, ZFAR);
+    mp.loadFrustum(-screenw - offset, screenw + offset, -screenh, screenh, ZNEAR, ZFAR);
     mt.translate(-parallax, 0.0f, 0.0f);
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
     // 右目は奇数番目の走査線だけに描画する
     glPolygonStipple((GLubyte *)omask);
-    mp.loadFrustum(-screenw - offset, screenw - offset, -screenh, screenh, ZNEAR, ZFAR);
+    mp.loadFrustum(-screenw + offset, screenw - offset, -screenh, screenh, ZNEAR, ZFAR);
     mt.translate( parallax, 0.0f, 0.0f);
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
@@ -584,6 +640,12 @@ int main(int argc, const char * argv[])
     // カラーバッファへのレンダリング
     displace->loadMatrix(mp, mv * mt * tb.get() * ms);
     mesh->draw();
+#endif
+
+#if FBO
+    // フレームバッファオブジェクトへの描画終了
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, winW, winH);
 #endif
 
     // ダブルバッファリング
